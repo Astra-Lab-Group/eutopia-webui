@@ -1,0 +1,8 @@
+# Bilingual-pair consistency record for index.md.
+# Keyed by heading POSITION (1-based ordinals), because a translated
+# heading does not share a slug. The trailing comment names the English
+# section, for a reader. Re-record with:
+#   python3 scripts/verify-pairing.py --write
+/1:  # Eutopia client
+  en: 432238d42d6afca0
+  zh: 586d1209c75ec5e3

@@ -1,0 +1,31 @@
+site_name: eutopia-client
+site_description: The interface itself — what the user sees and what the user does.
+repo_url: https://github.com/Astra-Lab-Group/eutopia-client
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle: {icon: material/brightness-7, name: Switch to dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle: {icon: material/brightness-4, name: Switch to light mode}
+  features: [navigation.sections, navigation.top, content.code.copy]
+
+nav:
+  - Home:
+      - English: index.md
+      - 中文: index.zh.md
+  - Reference:
+      - The interface itself: reference/client.md
+      - 界面本身 (中文): reference/client.zh.md
+
+markdown_extensions:
+  - admonition
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
