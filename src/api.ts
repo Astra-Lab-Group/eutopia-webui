@@ -73,8 +73,25 @@ export function answer(session: string, id: string, value: string): Promise<unkn
   return rpc("session/answer", { session, id, answer: value });
 }
 
-export function models(): Promise<unknown> {
-  return rpc("session/models", {});
+export interface ModelEntry {
+  id: string;
+  provider?: string;
+  window?: number;
+  reasoning?: string[];
+  label?: string;
+}
+
+export function models(): Promise<ModelEntry[]> {
+  return rpc<ModelEntry[]>("session/models", {});
+}
+
+export function selectModel(
+  session: string,
+  provider: string,
+  model: string,
+  reasoning?: string,
+): Promise<unknown> {
+  return rpc("session/select-model", reasoning ? { session, provider, model, reasoning } : { session, provider, model });
 }
 
 /** The interface's own state: where the user last read. */
