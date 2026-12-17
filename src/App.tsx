@@ -3,7 +3,18 @@
 // sends back what the user chose — nothing more (docs/reference/webui.md).
 
 import { useCallback, useEffect, useState } from "react";
-import { attach, answer, cancel, listSessions, prompt, type Page, type SessionSummary } from "./api";
+import {
+  attach,
+  answer,
+  cancel,
+  listSessions,
+  models,
+  prompt,
+  selectModel,
+  type ModelEntry,
+  type Page,
+  type SessionSummary,
+} from "./api";
 import { subscribe, type RequestMessage, type StreamEvent } from "./stream";
 import { fold, fromPage, type Item } from "./conversation";
 import { declareSurface } from "./slots";
@@ -88,11 +99,16 @@ export function App() {
   const [requests, setRequests] = useState<RequestMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [modelList, setModelList] = useState<ModelEntry[]>([]);
+  const [model, setModel] = useState<string>("");
 
   useEffect(() => {
     listSessions()
       .then((s) => setSessions(s))
       .catch((e: unknown) => setError(String(e)));
+    models()
+      .then((ms) => setModelList(Array.isArray(ms) ? ms : []))
+      .catch(() => setModelList([]));
   }, []);
 
   const select = useCallback(async (id: string) => {
@@ -170,6 +186,33 @@ export function App() {
             />
           ))}
         </div>
+        {modelList.length > 0 && (
+          <div
+            data-slot="models.selector"
+            style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", padding: "0 var(--space-md)" }}
+          >
+            <label htmlFor="model-select" style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-small)" }}>
+              Model
+            </label>
+            <select
+              id="model-select"
+              value={model}
+              onChange={(e) => {
+                const id = e.target.value;
+                setModel(id);
+                const entry = modelList.find((m) => m.id === id);
+                if (active && entry) void selectModel(active, entry.provider ?? "", id);
+              }}
+            >
+              <option value="">deployment default</option>
+              {modelList.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label ?? m.id}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();
