@@ -1,0 +1,114 @@
+/* Eutopia WebUI design tokens — the CSS form of DESIGN.md.
+ *
+ * DESIGN.md is the single source of truth; this file is the authored mapping the spec's
+ * exporter does not write (it exports Tailwind/DTCG JSON, not CSS). A value changes in
+ * DESIGN.md and here — nowhere else.
+ *
+ * Light is the default; the dark scope swaps the paired neutrals and holds the semantic set
+ * (see DESIGN.md → Colors). Apply it with `[data-theme="dark"]` or `prefers-color-scheme`.
+ */
+
+:root {
+  /* Colors — light scope */
+  --color-primary: #111111;
+  --color-background: #ffffff;
+  --color-surface: #f5f5f5;
+  --color-text: #111111;
+  --color-text-muted: #6b6b6b;
+  --color-border: #e0e0e0;
+  --color-accent: #111111;
+  --color-focus: #0b57d0;
+  --color-code-background: #f5f5f5;
+  --color-success: #1a7f37;
+  --color-warning: #9a6700;
+  --color-error: #cf222e;
+
+  /* Typography */
+  --font-body: Inter, "Noto Sans SC", "Source Han Sans SC", "PingFang SC", system-ui,
+    -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Noto Sans Mono CJK SC", ui-monospace, SFMono-Regular,
+    Menlo, Consolas, monospace;
+  --font-size-body: 1rem;
+  --font-size-h1: 2.5rem;
+  --font-size-h2: 1.75rem;
+  --font-size-h3: 1.25rem;
+  --font-size-small: 0.8125rem;
+  --font-size-mono: 0.875rem;
+  --line-height-body: 1.6;
+
+  /* Spacing scale — multiples of 8 */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+
+  /* Shape — the vocabulary has no rounded corners */
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+
+  /* Layout */
+  --content-max-width: 72rem;
+
+  /* Elevation: no shadow. Overlay = surface fill + hairline (DESIGN-explained.md §4). */
+  --elevation-overlay-border: 1px solid var(--color-border);
+}
+
+[data-theme="dark"] {
+  --color-background: #111111;
+  --color-surface: #1c1c1c;
+  --color-text: #f0f0f0;
+  --color-text-muted: #a0a0a0;
+  --color-border: #2e2e2e;
+  --color-code-background: #1c1c1c;
+  /* Semantic roles hold across modes (DESIGN.md → Colors). */
+  --color-success: #3fb950;
+  --color-warning: #d29922;
+  --color-error: #f85149;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-background: #111111;
+    --color-surface: #1c1c1c;
+    --color-text: #f0f0f0;
+    --color-text-muted: #a0a0a0;
+    --color-border: #2e2e2e;
+    --color-code-background: #1c1c1c;
+    --color-success: #3fb950;
+    --color-warning: #d29922;
+    --color-error: #f85149;
+  }
+}
+
+/* A reset that respects the vocabulary: flush left, no ornament. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+code,
+pre,
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-mono);
+}

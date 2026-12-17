@@ -18,8 +18,11 @@ nav:
       - English: index.md
       - 中文: index.zh.md
   - Reference:
-      - The interface itself: reference/client.md
-      - 界面本身 (中文): reference/client.zh.md
+      - The interface itself: reference/webui.md
+      - 界面本身 (中文): reference/webui.zh.md
+  - Development:
+      - Developing the WebUI: development/webui.md
+      - 开发 WebUI (中文): development/webui.zh.md
 
 markdown_extensions:
   - admonition
