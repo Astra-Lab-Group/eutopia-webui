@@ -61,6 +61,21 @@ shell: a host providing a window and local file access.
 **A feature built here reaches both.** That is the point of sharing: one interface, several
 hosts.
 
+## Where a surface is extended
+
+**A surface has slots, and a contribution fills one.** A slot is named by path —
+`<domain>.<entry>.<hole>`: `tool.call.toolview`, `conversation.input.activity`,
+`sidebar.panellist.actions`. A feature contributes to a slot; it does not import another
+feature's component.
+
+**The slot contract is framework-free data.** A slot carries a name, a kind and its data; the
+renderer binds that data to whatever draws it. That is what lets the same contract be honoured
+by this interface and by a later native one — a contribution is described once and rendered
+wherever the contract is implemented.
+
+**A contribution is a client module.** A plugin adds code (an ES module) that registers itself
+into a slot; the interface loads it and renders it. A data-only contribution needs no module.
+
 ## What this component does not decide
 
 It does not decide which instance, model or identity a session uses — those are values the
