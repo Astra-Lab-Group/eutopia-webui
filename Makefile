@@ -4,18 +4,30 @@
 
 SHELL := /bin/bash
 
-.PHONY: check docs contract site clean
+.PHONY: check docs contract design build slot-tests site clean
 
 # The documents themselves: they hold together, and they say what the
 # architecture says about this repository. Nothing here needs an implementation.
 docs: pairing contracts
 
-# The contracts as executable assertions, against the implementation. This is a
-# different question from whether the documents are sound, and it cannot be
-# answered until there is something to run it against.
-contract: invariants
+# The contracts as executable assertions, against the implementation.
+contract: slot-tests
 
-check: docs contract
+# The token spec lints clean: 0 errors is the gate, a warning is read.
+design:
+	@npx -y @google/design.md lint DESIGN.md | python3 -c \
+	  'import json,sys; d=json.load(sys.stdin); print("design.md:", d["summary"]); sys.exit(1 if d["summary"]["errors"] else 0)'
+
+# The renderer builds from the locked dependency graph: a lock-file drift fails here.
+build:
+	pnpm install --frozen-lockfile
+	pnpm run build
+
+# The contract's clauses and the slot contract, as executable assertions.
+slot-tests:
+	node --test test/contract.test.ts test/slots.test.ts
+
+check: docs contract design build
 
 # Every bilingual pair was edited together.
 pairing:
@@ -25,19 +37,8 @@ pairing:
 contracts:
 	python3 scripts/verify-contracts.py
 
-# The contracts in docs/reference/, as executable assertions. The suite is written
-# against the documents, so it runs before there is anything to run it against: with
-# no implementation it fails loudly rather than passing by having nothing to check.
-invariants:
-	@if [ ! -f src/eutopia/webui.scm ]; then \
-	  echo "no implementation at src/eutopia/webui.scm"; \
-	  echo "the contract suite cannot run"; \
-	  exit 1; \
-	fi
-	guile -L src test/invariants.scm
-
 site:
 	mkdocs build --clean --strict
 
 clean:
-	rm -rf site
+	rm -rf site dist
