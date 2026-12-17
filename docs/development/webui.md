@@ -88,10 +88,20 @@ never nested).
 ```
 src/
   main.tsx            the entry: mounts the interface
+  App.tsx             the shell: sessions, stream, composer, request cards
+  api.ts              the interface server's routes, as the browser calls them
+  stream.ts           the /events subscription (session/update, session/request)
+  conversation.ts     the stream folded into the conversation (pure, tested)
+  slots.ts            the slot contract as data
   styles/tokens.css   DESIGN.md → CSS custom properties (light + dark)
-  ...
 test/
-  invariants.scm      the contract's clauses, as assertions
+  contract.test.ts    the contract's clauses, as assertions against the source
+  slots.test.ts       the slot contract, as assertions
+  conversation.test.ts  the stream fold, as assertions
 DESIGN.md             the token spec (single source of truth)
 DESIGN-explained.md   why the tokens are what they are, and where this surface deviates
 ```
+
+**A pure function is where the interesting logic lives.** Folding updates into a
+conversation, deduplicating by `seq`, continuing a delta — none of it needs a browser, so it
+is a module with its own assertions. The React shell only calls those functions.

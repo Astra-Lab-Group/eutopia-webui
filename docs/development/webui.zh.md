@@ -79,10 +79,19 @@ npx -y @google/design.md lint DESIGN.md     # 必须报 0 errors
 ```
 src/
   main.tsx            入口：挂载界面
+  App.tsx             外壳：会话列表、流、输入框、请求卡片
+  api.ts              界面服务器的路由，即浏览器调用的那些
+  stream.ts           /events 订阅（session/update、session/request）
+  conversation.ts     流折叠成对话（纯函数，有断言）
+  slots.ts            槽位契约，作为数据
   styles/tokens.css   DESIGN.md → CSS 自定义属性（亮 + 暗）
-  ...
 test/
-  invariants.scm      契约的条款，作为断言
+  contract.test.ts    契约的条款，作为对源码的断言
+  slots.test.ts       槽位契约，作为断言
+  conversation.test.ts  流折叠，作为断言
 DESIGN.md             token 规格（单一真相来源）
 DESIGN-explained.md   这些 token 为什么是这样，以及本表面在哪偏离
 ```
+
+**有意思的逻辑放在纯函数里。** 把更新折叠成对话、按 `seq` 去重、接续一段 delta——这些都不需要
+浏览器，所以它是一个带自己断言的模块。React 外壳只负责调用这些函数。

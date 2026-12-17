@@ -41,6 +41,19 @@ of the protocol, and neither is any other state the harness did not send.
 **An interface that guesses is an interface that lies.** A state shown without the harness
 having said it is a claim about the harness that nobody made.
 
+## The interface talks to the interface server only
+
+**Every read and every write goes through the interface server's routes.** The browser calls
+its own origin (`/api/...`) and subscribes to its own event stream (`/events`); it names no
+harness address, and it opens no connection to anything else.
+
+**The server, not the browser, speaks the protocol.** A route the browser calls is one the
+server turns into a protocol method; an event the browser sees is one the server pushed.
+The interface does not assemble JSON-RPC frames of its own.
+
+**The browser holds no credentials.** A connection is authenticated at the server; the
+interface carries no token, no header and no cookie of the harness's making.
+
 ## A missing capability is a protocol gap
 
 The interface needs something the protocol does not carry. There are two routes:
