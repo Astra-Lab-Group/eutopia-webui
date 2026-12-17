@@ -25,7 +25,7 @@ build:
 
 # The contract's clauses and the slot contract, as executable assertions.
 slot-tests:
-	node --test test/contract.test.ts test/slots.test.ts
+	node --test test/*.test.ts
 
 check: docs contract design build
 

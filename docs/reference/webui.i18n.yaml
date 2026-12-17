@@ -15,21 +15,24 @@
 /4/4:  # The Web interface › The interface infers no state beyond the stream
   en: f38c3a564dcd018a
   zh: 7d6a4815c2d9e8fa
-/5/5:  # The Web interface › A missing capability is a protocol gap
+/5/5:  # The Web interface › The interface talks to the interface server only
+  en: a5ad52bba740b154
+  zh: 4902fc9dd3ce2c29
+/6/6:  # The Web interface › A missing capability is a protocol gap
   en: dba1bea12eb05c8d
   zh: 3ee1d2cd1c0ff4a5
-/6/6:  # The Web interface › One interface, several hosts
+/7/7:  # The Web interface › One interface, several hosts
   en: a23484bbfcfb6105
   zh: 04945975a4bffb2c
-/7/7:  # The Web interface › Where a surface is extended
+/8/8:  # The Web interface › Where a surface is extended
   en: 4eeff8b40f1f1311
   zh: 097291db56539188
-/8/8:  # The Web interface › What this component does not decide
+/9/9:  # The Web interface › What this component does not decide
   en: f9f139ce22bde4eb
   zh: 6d3ca4ac812d2d14
-/9/9:  # The Web interface › Composition
+/10/10:  # The Web interface › Composition
   en: c690a96f07851c31
   zh: deb7253b6c473d04
-/10/10:  # The Web interface › The obligation it carries
+/11/11:  # The Web interface › The obligation it carries
   en: 0c522d5d1bc3afb4
   zh: fc332f3c1a8abdd8

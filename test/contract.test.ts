@@ -1,6 +1,6 @@
 // The contract's clauses, as assertions against the source. Each one restates a sentence of
 // docs/reference/webui.md — the interface decides nothing on the user's behalf, infers no
-// state beyond the stream, reaches past no protocol.
+// state beyond the stream, reaches past no protocol, and talks only to the interface server.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -33,4 +33,23 @@ test("the interface decides nothing on the user's behalf", () => {
   // No automatic answer to a request: an approval answer is only sent from a handler the
   // user chose. The source has no auto-allow/auto-approve path.
   assert.ok(!/auto[_-]?(allow|approve)/i.test(text));
+});
+
+test("the browser talks to the interface server's routes, not to the harness", () => {
+  // Every fetch path is a route on the same origin: /api/... or /events.
+  const paths = [...text.matchAll(/(?:fetch|EventSource)\(\s*[`"']([^`"']+)/g)].map((m) => m[1]);
+  assert.ok(paths.length > 0, "expected at least one fetch/EventSource call");
+  for (const p of paths) {
+    assert.ok(p.startsWith("/api/") || p.startsWith("/events"), `not a same-origin route: ${p}`);
+  }
+});
+
+test("the browser holds no harness credential", () => {
+  // No Authorization header, no bearer token, no cookie of the harness's making.
+  assert.ok(!/Authorization|Bearer|document\.cookie/i.test(text));
+});
+
+test("the interface does not assemble JSON-RPC frames of its own", () => {
+  // No "jsonrpc" key: the server speaks the protocol, the browser calls routes.
+  assert.ok(!/jsonrpc/i.test(text));
 });
