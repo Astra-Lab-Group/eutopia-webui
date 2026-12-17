@@ -1,0 +1,32 @@
+# Bilingual-pair consistency record for webui.md.
+# Keyed by heading POSITION (1-based ordinals), because a translated
+# heading does not share a slug. The trailing comment names the English
+# section, for a reader. Re-record with:
+#   python3 scripts/verify-pairing.py --write
+/1:  # The Web interface
+  en: c06ddf4301637eb5
+  zh: 9f898c5cefc1379f
+/2/2:  # The Web interface › Scope
+  en: a480dc616ff744fd
+  zh: 5e86a1cffe38d448
+/3/3:  # The Web interface › The web interface decides nothing on the user's behalf
+  en: 01dcd4c764d12c34
+  zh: cd20c0132e5129e7
+/4/4:  # The Web interface › The interface infers no state beyond the stream
+  en: f38c3a564dcd018a
+  zh: 7d6a4815c2d9e8fa
+/5/5:  # The Web interface › A missing capability is a protocol gap
+  en: dba1bea12eb05c8d
+  zh: 3ee1d2cd1c0ff4a5
+/6/6:  # The Web interface › One interface, several hosts
+  en: a23484bbfcfb6105
+  zh: 04945975a4bffb2c
+/7/7:  # The Web interface › What this component does not decide
+  en: f9f139ce22bde4eb
+  zh: 6d3ca4ac812d2d14
+/8/8:  # The Web interface › Composition
+  en: c690a96f07851c31
+  zh: deb7253b6c473d04
+/9/9:  # The Web interface › The obligation it carries
+  en: 0c522d5d1bc3afb4
+  zh: fc332f3c1a8abdd8
