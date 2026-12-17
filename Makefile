@@ -29,8 +29,8 @@ contracts:
 # against the documents, so it runs before there is anything to run it against: with
 # no implementation it fails loudly rather than passing by having nothing to check.
 invariants:
-	@if [ ! -f src/eutopia/client.scm ]; then \
-	  echo "no implementation at src/eutopia/client.scm"; \
+	@if [ ! -f src/eutopia/webui.scm ]; then \
+	  echo "no implementation at src/eutopia/webui.scm"; \
 	  echo "the contract suite cannot run"; \
 	  exit 1; \
 	fi

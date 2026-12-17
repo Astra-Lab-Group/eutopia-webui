@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs" / "reference"
 
 COMPONENTS = {
-    "eutopia-client": "client",
+    "eutopia-webui": "webui",
 }
 
 DOCUMENTS = sorted(COMPONENTS.values())
@@ -90,39 +90,39 @@ def test_no_private_topology() -> None:
           not offenders, ", ".join(offenders))
 
 
-def test_the_client_is_not_inside_the_harness() -> None:
-    """The client connects through the protocol, on equal footing with a CLI client."""
-    text = " ".join(read(DOCS / "client.md").lower().split())
-    check("the client is stated not to be inside the harness",
+def test_the_interface_is_not_inside_the_harness() -> None:
+    """The interface connects through the protocol, on equal footing with a CLI client."""
+    text = " ".join(read(DOCS / "webui.md").lower().split())
+    check("the interface is stated not to be inside the harness",
           "not inside the harness" in text)
 
 
-def test_the_client_decides_nothing() -> None:
+def test_the_interface_decides_nothing() -> None:
     """An approval, a cancellation, a session switch originates from the user."""
-    text = " ".join(read(DOCS / "client.md").lower().split())
-    check("the client is stated to decide nothing on the user's behalf",
+    text = " ".join(read(DOCS / "webui.md").lower().split())
+    check("the interface is stated to decide nothing on the user's behalf",
           "decides nothing on the user" in text)
 
 
-def test_the_client_infers_nothing() -> None:
+def test_the_interface_infers_nothing() -> None:
     """A state shown without the harness having said it is a claim nobody made."""
-    text = " ".join(read(DOCS / "client.md").lower().split())
-    check("the client is stated to infer no state beyond the stream",
-          "infers no state" in text or "guesses is a client that lies" in text)
+    text = " ".join(read(DOCS / "webui.md").lower().split())
+    check("the interface is stated to infer no state beyond the stream",
+          "infers no state" in text or "guesses is an interface that lies" in text)
 
 
 def test_no_back_door() -> None:
     """A missing capability is a protocol gap, never a back door."""
-    text = " ".join(read(DOCS / "client.md").lower().split())
+    text = " ".join(read(DOCS / "webui.md").lower().split())
     check("a missing capability is stated to be a protocol gap, not a back door",
           "back door" in text and "add the protocol" in text)
 
 
-def test_one_client_both_form_factors() -> None:
-    """The web build and the desktop build share this code."""
-    text = " ".join(read(DOCS / "client.md").lower().split())
-    check("one client is stated to serve both form factors",
-          "share this code" in text or "one interface, two hosts" in text)
+def test_one_interface_several_hosts() -> None:
+    """The browser and the desktop shell share this code."""
+    text = " ".join(read(DOCS / "webui.md").lower().split())
+    check("one interface is stated to serve several hosts",
+          "share this code" in text or "one interface, several hosts" in text)
 
 
 def test_no_component_grants_what_the_composition_did_not() -> None:

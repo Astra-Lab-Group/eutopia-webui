@@ -1,34 +1,28 @@
-;; The toolchain this repository needs to build and check its documents.
-;; `guix shell -D -f guix.scm` provides it; nothing here installs into a profile.
+;; Everything a contributor needs, and everything CI needs. No network at build time.
+;;
+;;   guix shell -D -f guix.scm -- make check
 
-(use-modules (guix gexp)
-             (guix packages)
-             (guix download)
-             (guix git)
+(use-modules (gnu packages guile)
              (gnu packages python)
              (gnu packages python-xyz)
-             (gnu packages version-control))
+             (guix build-system trivial)
+             (guix gexp)
+             (guix packages))
 
 (package
-  (name "eutopia-client-dev")
-  (version "0.1.0")
+  (name "eutopia-webui-dev")
+  (version "0")
   (source #f)
   (build-system trivial-build-system)
   (arguments
-   `(#:builder
-     (begin
-       (mkdir #$output)
-       #t)))
-  (synopsis "Development environment for eutopia-client")
+   (list #:builder #~(mkdir-p (string-append #$output "/share"))))
+  (inputs (list guile-3.0
+                python
+                python-mkdocs
+                python-mkdocs-material
+                python-pymdown-extensions))
+  (synopsis "Development environment for the eutopia WebUI")
   (description
-   "Provides Guile, Python and MkDocs so the documents can be checked.")
-  (license license:agpl3+)
-  (home-page "https://github.com/Astra-Lab-Group/eutopia-client")
-  (inputs
-   `(("guile" ,guile-3.0)
-     ("python" ,python)
-     ("python-pyyaml" ,python-pyyaml)
-     ("mkdocs" ,mkdocs)
-     ("mkdocs-material" ,mkdocs-material)
-     ("python-pymdown-extensions" ,python-pymdown-extensions)))
-  (native-inputs '()))
+   "Guile, and the Python interpreter and site toolchain the document checks use.")
+  (home-page "https://github.com/Astra-Lab-Group/eutopia-webui")
+  (license #f))

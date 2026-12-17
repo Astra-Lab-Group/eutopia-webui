@@ -22,7 +22,7 @@
 (define (expect name thunk)
   (check-that name (thunk)))
 
-;;; --- client.md ---------------------------------------------------------
+;;; --- webui.md ---------------------------------------------------------
 ;;; "The client is not inside the harness process."
 (expect "client: the client is not inside the harness"
         (lambda () (not (defined? 'client-in-harness))))
