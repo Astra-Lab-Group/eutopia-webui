@@ -7,8 +7,10 @@ import {
   attach,
   answer,
   cancel,
+  history,
   listSessions,
   models,
+  newSession,
   prompt,
   selectModel,
   type ModelEntry,
@@ -16,7 +18,8 @@ import {
   type SessionSummary,
 } from "./api";
 import { subscribe, type RequestMessage, type StreamEvent } from "./stream";
-import { fold, fromPage, type Item } from "./conversation";
+import { fold, type Item } from "./conversation";
+import { firstPage, olderPage, wantsMore, type Paged } from "./paging";
 import { declareSurface } from "./slots";
 
 // The places this surface announces; a contribution fills one.
@@ -95,12 +98,12 @@ function RequestCard({
 export function App() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [active, setActive] = useState<string | null>(null);
-  const [conversation, setConversation] = useState<Item[]>([]);
   const [requests, setRequests] = useState<RequestMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [modelList, setModelList] = useState<ModelEntry[]>([]);
   const [model, setModel] = useState<string>("");
+  const [paged, setPaged] = useState<Paged>({ conversation: [], cursor: null, hasMore: false });
 
   useEffect(() => {
     listSessions()
@@ -113,21 +116,45 @@ export function App() {
 
   const select = useCallback(async (id: string) => {
     setActive(id);
-    setConversation([]);
     setRequests([]);
+    setPaged({ conversation: [], cursor: null, hasMore: false });
     try {
       const page: Page = await attach(id);
-      setConversation(fromPage(page.items));
+      setPaged(firstPage(page));
     } catch (e: unknown) {
       setError(String(e));
     }
   }, []);
 
+  // Ask for the older page when the reader reaches the edge of what is shown. An empty page
+  // ends it (docs/reference/webui.md §A long conversation is paged).
+  const loadOlder = useCallback(async () => {
+    if (!active || !wantsMore(paged)) return;
+    try {
+      const page: Page = await history(active, paged.cursor);
+      setPaged((p) => olderPage(p, page));
+    } catch (e: unknown) {
+      setError(String(e));
+    }
+  }, [active, paged]);
+
+  const startNew = useCallback(async () => {
+    try {
+      const opened = await newSession();
+      if (opened.session) {
+        await select(opened.session);
+        listSessions().then(setSessions).catch(() => {});
+      }
+    } catch (e: unknown) {
+      setError(String(e));
+    }
+  }, [select]);
+
   useEffect(() => {
     if (!active) return;
     const off = subscribe(active, (ev: StreamEvent) => {
       if (ev.type === "update") {
-        setConversation((c) => fold(c, [ev.update]).conversation);
+        setPaged((p) => ({ ...p, conversation: fold(p.conversation, [ev.update]).conversation }));
       } else {
         setRequests((r) => [...r, ev.request]);
       }
@@ -150,6 +177,9 @@ export function App() {
     <div style={{ display: "grid", gridTemplateColumns: "16rem 1fr", height: "100vh", fontFamily: "var(--font-body)" }}>
       <aside style={{ borderRight: "1px solid var(--color-border)", padding: "var(--space-md)", overflow: "auto" }}>
         <h1 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>Eutopia</h1>
+        <button data-action="new-session" onClick={() => void startNew()} style={{ margin: "var(--space-sm) 0" }}>
+          New session
+        </button>
         <ul style={{ listStyle: "none", padding: 0, margin: "var(--space-md) 0 0" }}>
           {sessions.map((s) => (
             <li key={s.id}>
@@ -172,9 +202,21 @@ export function App() {
         </ul>
       </aside>
       <main style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-        <div style={{ flex: 1, overflow: "auto", padding: "var(--space-lg)", maxWidth: "var(--content-max-width)" }}>
+        <div
+          data-kind="conversation"
+          style={{ flex: 1, overflow: "auto", padding: "var(--space-lg)", maxWidth: "var(--content-max-width)" }}
+          onScroll={(e) => {
+            // At the top: ask for the older page, if one exists.
+            if (e.currentTarget.scrollTop === 0 && wantsMore(paged)) void loadOlder();
+          }}
+        >
+          {paged.hasMore && (
+            <button data-action="load-older" onClick={() => void loadOlder()}>
+              Load earlier
+            </button>
+          )}
           {error && <div style={{ color: "var(--color-error)" }}>{error}</div>}
-          {conversation.map((item, i) => (
+          {paged.conversation.map((item, i) => (
             <ItemView key={`${item.kind}-${item.seq}-${i}`} item={item} />
           ))}
           {requests.map((r) => (

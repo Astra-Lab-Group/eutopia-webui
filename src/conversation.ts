@@ -39,6 +39,15 @@ export interface Done {
 
 export type Item = Message | ToolCall | ToolResult | Done;
 
+/** One page of projected history, as session/attach and session/history answer it. */
+export interface Page {
+  items: { seq: number; kind: string; [k: string]: unknown }[];
+  cursor: string | null;
+  has_more: boolean;
+  seq?: number;
+  reset?: boolean;
+}
+
 /** A history page item or an update, folded into the conversation. */
 export function appendMessage(conversation: Item[], item: Item): Item[] {
   if (item.kind === "message") {
@@ -91,6 +100,11 @@ export function fold(conversation: Item[], updates: { seq: number; kind: string;
     // An unknown kind is not an update the contract defines: it is not shown.
   }
   return { conversation: out, lastSeq };
+}
+
+/** A page's items, in the shape the fold takes. */
+export function toPage(page: Page): { seq: number; kind: string; [k: string]: unknown }[] {
+  return page.items;
 }
 
 /** A page (session/attach or session/history) becomes the conversation's base. */
