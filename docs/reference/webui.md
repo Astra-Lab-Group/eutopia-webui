@@ -89,6 +89,29 @@ wherever the contract is implemented.
 **A contribution is a client module.** A plugin adds code (an ES module) that registers itself
 into a slot; the interface loads it and renders it. A data-only contribution needs no module.
 
+## A long conversation is paged
+
+**The interface asks for another page when the reader reaches the edge of the one it has.**
+`session/attach` and `session/history` answer one page at a time, with a `cursor` pointing at
+the oldest entry of that page and `has_more` saying whether earlier ones exist.
+
+**The page's cursor is the interface's anchor, not the harness's.** The interface asks for
+earlier items with the `cursor` the last page carried; a `reset: true` reply means the
+history changed under it, and the interface reloads from the start rather than stitching two
+versions together.
+
+**An empty page ends it.** The interface stops asking once `has_more` is false: it does not
+poll for more.
+
+## A new session is opened from the interface
+
+**The interface names the session's opening; the server allocates its identifier.** A new
+conversation sends `session/new` and shows the identifier and the capability set the reply
+carries.
+
+**A session is opened, never guessed.** The interface does not mint, derive or carry over an
+identifier from a session it closed: reopening yields a new one.
+
 ## What this component does not decide
 
 It does not decide which instance, model or identity a session uses — those are values the

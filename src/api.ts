@@ -53,6 +53,23 @@ export async function listSessions(): Promise<SessionSummary[]> {
   return [];
 }
 
+export interface NewSession {
+  session: string;
+  capabilities?: string[];
+}
+
+/** Open a new session: the server allocates the identifier (protocol.md §The session). */
+export async function newSession(): Promise<NewSession> {
+  const reply = await rpc<unknown>("session/new", {});
+  // The reply is the identifier, or an object carrying it with the capability set.
+  if (typeof reply === "string") return { session: reply };
+  if (reply && typeof reply === "object") {
+    const r = reply as { session?: string; id?: string; capabilities?: string[] };
+    return { session: String(r.session ?? r.id ?? ""), capabilities: r.capabilities };
+  }
+  return { session: "" };
+}
+
 export function attach(session: string, cursor: string | null = null): Promise<Page> {
   return rpc<Page>("session/attach", cursor ? { session, cursor } : { session });
 }
