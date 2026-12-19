@@ -33,12 +33,15 @@
 /10/10:  # The Web interface › A new session is opened from the interface
   en: 5e814dfa0e93d751
   zh: 37ff635882b8eacd
-/11/11:  # The Web interface › What this component does not decide
+/11/11:  # The Web interface › Settings show the deployment's configuration
+  en: 0c4d96883f9d8a23
+  zh: 656ca79e42a6c0f7
+/12/12:  # The Web interface › What this component does not decide
   en: f9f139ce22bde4eb
   zh: 6d3ca4ac812d2d14
-/12/12:  # The Web interface › Composition
+/13/13:  # The Web interface › Composition
   en: c690a96f07851c31
   zh: deb7253b6c473d04
-/13/13:  # The Web interface › The obligation it carries
+/14/14:  # The Web interface › The obligation it carries
   en: 0c522d5d1bc3afb4
   zh: fc332f3c1a8abdd8

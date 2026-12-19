@@ -21,6 +21,7 @@ import { subscribe, type RequestMessage, type StreamEvent } from "./stream";
 import { fold, type Item } from "./conversation";
 import { firstPage, olderPage, wantsMore, type Paged } from "./paging";
 import { declareSurface } from "./slots";
+import { SettingsView } from "./Settings";
 
 // The places this surface announces; a contribution fills one.
 declareSurface();
@@ -104,6 +105,7 @@ export function App() {
   const [modelList, setModelList] = useState<ModelEntry[]>([]);
   const [model, setModel] = useState<string>("");
   const [paged, setPaged] = useState<Paged>({ conversation: [], cursor: null, hasMore: false });
+  const [view, setView] = useState<"conversation" | "settings">("conversation");
 
   useEffect(() => {
     listSessions()
@@ -180,6 +182,13 @@ export function App() {
         <button data-action="new-session" onClick={() => void startNew()} style={{ margin: "var(--space-sm) 0" }}>
           New session
         </button>
+        <button
+          data-action="settings"
+          onClick={() => setView("settings")}
+          style={{ display: "block", margin: "var(--space-sm) 0" }}
+        >
+          Settings
+        </button>
         <ul style={{ listStyle: "none", padding: 0, margin: "var(--space-md) 0 0" }}>
           {sessions.map((s) => (
             <li key={s.id}>
@@ -202,6 +211,10 @@ export function App() {
         </ul>
       </aside>
       <main style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+        {view === "settings" ? (
+          <SettingsView />
+        ) : (
+          <>
         <div
           data-kind="conversation"
           style={{ flex: 1, overflow: "auto", padding: "var(--space-lg)", maxWidth: "var(--content-max-width)" }}
@@ -280,6 +293,8 @@ export function App() {
             </button>
           )}
         </form>
+          </>
+        )}
       </main>
     </div>
   );

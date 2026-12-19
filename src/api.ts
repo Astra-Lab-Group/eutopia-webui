@@ -119,3 +119,19 @@ export async function seen(session: string, cursor: string | null): Promise<void
     body: JSON.stringify({ session, cursor }),
   });
 }
+
+// The deployment's configuration, through the protocol's own two methods
+// (docs/reference/webui.md §Settings show the deployment's configuration).
+
+export interface DescribedComponent {
+  id: string;
+  config: Array<Record<string, unknown>> | Record<string, unknown>;
+}
+
+export function configDescribe(): Promise<DescribedComponent[] | { components: DescribedComponent[] }> {
+  return rpc("config/describe", {});
+}
+
+export function configSet(component: string, field: string, value: unknown): Promise<unknown> {
+  return rpc("config/set", { component, field, value });
+}
