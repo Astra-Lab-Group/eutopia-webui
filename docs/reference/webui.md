@@ -112,6 +112,22 @@ carries.
 **A session is opened, never guessed.** The interface does not mint, derive or carry over an
 identifier from a session it closed: reopening yields a new one.
 
+## Settings show the deployment's configuration
+
+**A settings section reads and changes the deployment's configuration through the protocol.**
+`config/describe` answers the components the deployment configures, and `config/set` changes one
+field of one of them — [Configuration](https://github.com/Astra-Lab-Group/eutopia/blob/master/docs/reference/configuration.md).
+The interface asks the interface server's proxy of those two methods and keeps no copy of the
+values: what it shows is the last thing the harness answered.
+
+**A credential is shown as present or absent, never as its value.** `config/describe` answers
+that a credential is set; the interface shows that, and a change replaces it with the new value
+the user typed. No field the describe answered as a presence is ever pre-filled.
+
+**Interface settings are not deployment configuration.** The theme a renderer shows and where
+the reader last stopped are the interface server's own state; they never travel through
+`config/describe` or `config/set`, and the settings surface shows only the deployment's.
+
 ## What this component does not decide
 
 It does not decide which instance, model or identity a session uses — those are values the
