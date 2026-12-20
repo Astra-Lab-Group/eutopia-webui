@@ -34,7 +34,12 @@ declareSurfaceContributions();
 function ItemView({ item }: { item: Item }) {
   if (item.kind === "message") {
     return (
-      <div data-kind="message" data-role={item.role} style={{ whiteSpace: "pre-wrap", padding: "var(--space-sm) 0" }}>
+      <div
+        data-kind="message"
+        data-role={item.role}
+        className={item.role === "user" ? "u-message-user" : "u-message-assistant"}
+        style={{ whiteSpace: "pre-wrap" }}
+      >
         {item.text}
       </div>
     );
@@ -82,13 +87,13 @@ function RequestCard({
       {isApproval ? (
         <div style={{ display: "flex", gap: "var(--space-sm)" }}>
           <button className="u-approval-accept" onClick={() => void answer(session, request.id, "allow-once").then(onAnswered)}>Allow once</button>
-          <button onClick={() => void answer(session, request.id, "allow-always").then(onAnswered)}>Always</button>
+          <button className="u-btn-secondary" onClick={() => void answer(session, request.id, "allow-always").then(onAnswered)}>Always</button>
           <button className="u-approval-refuse" onClick={() => void answer(session, request.id, "refuse").then(onAnswered)}>Refuse</button>
         </div>
       ) : (
         <div style={{ display: "flex", gap: "var(--space-sm)" }}>
-          <button onClick={() => void answer(session, request.id, "skipped").then(onAnswered)}>Skip</button>
-          <button onClick={() => void answer(session, request.id, "cannot-answer").then(onAnswered)}>
+          <button className="u-btn-secondary" onClick={() => void answer(session, request.id, "skipped").then(onAnswered)}>Skip</button>
+          <button className="u-btn-secondary" onClick={() => void answer(session, request.id, "cannot-answer").then(onAnswered)}>
             Cannot answer
           </button>
         </div>
@@ -178,20 +183,28 @@ export function App() {
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "16rem 1fr", height: "100vh", fontFamily: "var(--font-body)" }}>
-      <aside style={{ borderRight: "1px solid var(--color-border)", padding: "var(--space-md)", overflow: "auto" }}>
+      {/* the sidebar: the title and the new-session action on top, the session list
+          under them, the settings entry at the foot - where a navigation rail keeps its
+          chrome, the list in the middle */}
+      <aside
+        style={{
+          borderRight: "1px solid var(--color-border)",
+          padding: "var(--space-md)",
+          display: "flex",
+          flexDirection: "column",
+          minHeight: 0,
+        }}
+      >
         <h1 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>Eutopia</h1>
-        <button data-action="new-session" className="u-btn-primary" onClick={() => void startNew()} style={{ margin: "var(--space-sm) 0" }}>
-          New session
-        </button>
         <button
-          data-action="settings"
-          className="u-nav-item"
-          onClick={() => setView("settings")}
+          data-action="new-session"
+          className="u-btn-primary"
+          onClick={() => void startNew()}
           style={{ margin: "var(--space-sm) 0" }}
         >
-          Settings
+          New session
         </button>
-        <ul style={{ listStyle: "none", padding: 0, margin: "var(--space-md) 0 0" }}>
+        <ul style={{ listStyle: "none", padding: 0, margin: "var(--space-md) 0 0", overflow: "auto", flex: 1 }}>
           {sessions.map((s) => (
             <li key={s.id}>
               <button
@@ -209,6 +222,14 @@ export function App() {
           slot="sidebar.panellist"
           data={{ sessions, active, view, select: (id: string) => void select(id), setView }}
         />
+        <button
+          data-action="settings"
+          className={view === "settings" ? "u-nav-item u-nav-item-active" : "u-nav-item"}
+          onClick={() => setView("settings")}
+          style={{ marginTop: "var(--space-md)" }}
+        >
+          Settings
+        </button>
       </aside>
       <main style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
         {/* the `main` page: the settings page is a contribution (key `settings`); the
@@ -225,7 +246,7 @@ export function App() {
           }}
         >
           {paged.hasMore && (
-            <button data-action="load-older" onClick={() => void loadOlder()}>
+            <button data-action="load-older" className="u-btn-secondary" onClick={() => void loadOlder()}>
               Load earlier
             </button>
           )}
@@ -258,6 +279,7 @@ export function App() {
             </label>
             <select
               id="model-select"
+              className="u-composer-input"
               value={model}
               onChange={(e) => {
                 const id = e.target.value;
@@ -291,11 +313,12 @@ export function App() {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Send a message"
-            style={{ flex: 1, padding: "var(--space-sm)", fontFamily: "var(--font-body)", fontSize: "var(--font-size-body)" }}
+            className="u-composer-input"
+            style={{ flex: 1 }}
           />
-          <button type="submit">Send</button>
+          <button type="submit" className="u-btn-primary">Send</button>
           {active && (
-            <button type="button" onClick={() => void cancel(active)}>
+            <button type="button" className="u-btn-secondary" onClick={() => void cancel(active)}>
               Cancel
             </button>
           )}

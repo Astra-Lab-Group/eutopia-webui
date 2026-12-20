@@ -47,12 +47,13 @@ function FieldRow({
           value={draft}
           placeholder={field.present ? "set — type to replace" : "unset"}
           onChange={(e) => setDraft(e.target.value)}
+          className="u-composer-input"
           style={{ flex: 1 }}
         />
       ) : (
-        <input value={draft} onChange={(e) => setDraft(e.target.value)} style={{ flex: 1 }} />
+        <input value={draft} onChange={(e) => setDraft(e.target.value)} className="u-composer-input" style={{ flex: 1 }} />
       )}
-      <button type="button" disabled={saving || draft === ""} onClick={() => void save()}>
+      <button type="button" className="u-btn-secondary" disabled={saving || draft === ""} onClick={() => void save()}>
         {saving ? "Saving…" : "Save"}
       </button>
     </li>
