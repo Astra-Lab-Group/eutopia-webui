@@ -41,17 +41,14 @@ function ItemView({ item }: { item: Item }) {
   }
   if (item.kind === "tool-call") {
     return (
-      <pre
-        data-kind="tool-call"
-        style={{ background: "var(--color-code-background)", padding: "var(--space-sm)", margin: "var(--space-sm) 0" }}
-      >
+      <pre data-kind="tool-call" className="u-tool-call">
         {item.name}({JSON.stringify(item.arguments)})
       </pre>
     );
   }
   if (item.kind === "result") {
     return (
-      <pre data-kind="result" data-status={item.status} style={{ padding: "var(--space-sm)", margin: "var(--space-sm) 0" }}>
+      <pre data-kind="result" data-status={item.status} className="u-code-block">
         {typeof item.content === "string" ? item.content : JSON.stringify(item.content)}
       </pre>
     );
@@ -78,15 +75,15 @@ function RequestCard({
     <div
       data-kind="request"
       data-request-kind={request.kind}
-      style={{ background: "var(--color-surface)", padding: "var(--space-md) var(--space-lg)", margin: "var(--space-md) 0" }}
+      className="u-approval-card"
     >
       <div style={{ fontWeight: 500 }}>{isApproval ? "Approval requested" : "Question"}</div>
       <div style={{ margin: "var(--space-sm) 0" }}>{payload.consequence ?? payload.question ?? ""}</div>
       {isApproval ? (
         <div style={{ display: "flex", gap: "var(--space-sm)" }}>
-          <button onClick={() => void answer(session, request.id, "allow-once").then(onAnswered)}>Allow once</button>
+          <button className="u-approval-accept" onClick={() => void answer(session, request.id, "allow-once").then(onAnswered)}>Allow once</button>
           <button onClick={() => void answer(session, request.id, "allow-always").then(onAnswered)}>Always</button>
-          <button onClick={() => void answer(session, request.id, "refuse").then(onAnswered)}>Refuse</button>
+          <button className="u-approval-refuse" onClick={() => void answer(session, request.id, "refuse").then(onAnswered)}>Refuse</button>
         </div>
       ) : (
         <div style={{ display: "flex", gap: "var(--space-sm)" }}>
@@ -183,13 +180,14 @@ export function App() {
     <div style={{ display: "grid", gridTemplateColumns: "16rem 1fr", height: "100vh", fontFamily: "var(--font-body)" }}>
       <aside style={{ borderRight: "1px solid var(--color-border)", padding: "var(--space-md)", overflow: "auto" }}>
         <h1 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>Eutopia</h1>
-        <button data-action="new-session" onClick={() => void startNew()} style={{ margin: "var(--space-sm) 0" }}>
+        <button data-action="new-session" className="u-btn-primary" onClick={() => void startNew()} style={{ margin: "var(--space-sm) 0" }}>
           New session
         </button>
         <button
           data-action="settings"
+          className="u-nav-item"
           onClick={() => setView("settings")}
-          style={{ display: "block", margin: "var(--space-sm) 0" }}
+          style={{ margin: "var(--space-sm) 0" }}
         >
           Settings
         </button>
@@ -199,14 +197,7 @@ export function App() {
               <button
                 data-session={s.id}
                 onClick={() => void select(s.id)}
-                style={{
-                  all: "unset",
-                  display: "block",
-                  width: "100%",
-                  cursor: "pointer",
-                  padding: "var(--space-sm)",
-                  background: s.id === active ? "var(--color-surface)" : "transparent",
-                }}
+                className={s.id === active ? "u-session-row u-session-row-active" : "u-session-row"}
               >
                 {s.title ?? s.id}
               </button>

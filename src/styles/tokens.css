@@ -112,3 +112,50 @@ pre,
   font-family: var(--font-mono);
   font-size: var(--font-size-mono);
 }
+
+/* Components — the DESIGN.md components table (components:), as classes. Every value is a
+   token above; the spec is the single source of truth. */
+
+.u-btn-primary,
+.u-btn-secondary,
+.u-btn-danger {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  cursor: pointer;
+}
+.u-btn-primary { background: var(--color-text); color: var(--color-background); border-color: var(--color-text); }
+.u-btn-primary:hover { background: var(--color-text-muted); border-color: var(--color-text-muted); }
+.u-btn-secondary { background: var(--color-background); color: var(--color-text); }
+.u-btn-danger { background: var(--color-error); color: var(--color-background); border-color: var(--color-error); }
+
+.u-nav-item { display: block; width: 100%; text-align: left; padding: var(--space-sm) var(--space-md);
+  color: var(--color-text-muted); background: transparent; border: 0; cursor: pointer;
+  font-family: var(--font-body); font-size: var(--font-size-body); }
+.u-nav-item-active { color: var(--color-text); }
+
+.u-session-row { padding: var(--space-sm) var(--space-md); color: var(--color-text);
+  background: var(--color-background); display: block; width: 100%; text-align: left;
+  border: 0; cursor: pointer; font-family: var(--font-body); font-size: var(--font-size-body); }
+.u-session-row-active { background: var(--color-surface); }
+
+.u-code-block { background: var(--color-code-background); color: var(--color-text);
+  font-family: var(--font-mono); font-size: var(--font-size-mono); padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--color-border); margin: var(--space-sm) 0; overflow: auto; }
+.u-tool-call { background: var(--color-code-background); color: var(--color-text);
+  font-family: var(--font-mono); font-size: var(--font-size-mono); padding: var(--space-sm) var(--space-md);
+  margin: var(--space-sm) 0; overflow: auto; }
+.u-admonition { background: var(--color-surface); color: var(--color-text);
+  padding: var(--space-md) var(--space-lg); }
+.u-approval-card { background: var(--color-surface); color: var(--color-text);
+  padding: var(--space-md) var(--space-lg); margin: var(--space-md) 0; }
+.u-approval-accept { background: var(--color-success); color: var(--color-background);
+  padding: var(--space-sm) var(--space-md); border: 0; border-radius: var(--radius-sm); cursor: pointer; }
+.u-approval-refuse { background: var(--color-background); color: var(--color-error);
+  padding: var(--space-sm) var(--space-md); border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm); cursor: pointer; }
+.u-status-success { color: var(--color-success); font-size: var(--font-size-small); }
+.u-status-warning { color: var(--color-warning); font-size: var(--font-size-small); }
+.u-status-error { color: var(--color-error); font-size: var(--font-size-small); }
