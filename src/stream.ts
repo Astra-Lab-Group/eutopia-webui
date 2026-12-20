@@ -2,6 +2,8 @@
 // (text/event-stream). The interface displays what arrives and nothing else — it never
 // infers a state the stream did not carry (docs/reference/webui.md).
 
+import { numeric, record } from "./wire.ts";
+
 export interface RequestMessage {
   id: string;
   kind: string;
@@ -24,7 +26,7 @@ export function subscribe(session: string, onEvent: StreamListener): () => void 
   const source = new EventSource(`/events?session=${encodeURIComponent(session)}`);
   const handle = (ev: MessageEvent<string>) => {
     try {
-      const data = JSON.parse(ev.data) as Record<string, unknown>;
+      const data = record(JSON.parse(ev.data));
       const method = (ev.type || "message") as string;
       if (method === "session/request" || (("id" in data) && ("kind" in data))) {
         onEvent({
@@ -34,7 +36,7 @@ export function subscribe(session: string, onEvent: StreamListener): () => void 
         });
         return;
       }
-      const seq = typeof data.seq === "number" ? data.seq : 0;
+      const seq = numeric(data.seq);
       const kind = typeof data.kind === "string" ? data.kind : "message";
       onEvent({ type: "update", session, update: { ...data, seq, kind } });
     } catch {

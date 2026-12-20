@@ -2,7 +2,10 @@
 // yield the same conversation. No state the stream did not carry is invented here.
 //
 // protocol.md §Updates: every session/update carries `seq`; a message is delta (`delta: true`)
-// or whole; `done` is the terminating marker.
+// or whole; `done` is the terminating marker. The wire writes scalars as text, so seq and
+// delta are read back into a number and a boolean here (wire.ts).
+
+import { boolean, numeric } from "./wire.ts";
 
 export interface Message {
   seq: number;
@@ -77,7 +80,9 @@ export interface Applied {
 export function fold(conversation: Item[], updates: { seq: number; kind: string; [k: string]: unknown }[]): Applied {
   let out = conversation;
   let lastSeq = out.reduce((m, i) => Math.max(m, i.seq), 0);
-  for (const u of updates) {
+  for (const raw of updates) {
+    // The wire writes seq as text; compare as a number, never as a string.
+    const u: { seq: number; kind: string; [k: string]: unknown } = { ...raw, seq: numeric(raw.seq) };
     if (u.seq <= lastSeq) continue; // deduplicate: a reconnected stream may replay
     lastSeq = u.seq;
     const kind = u.kind;
@@ -88,7 +93,7 @@ export function fold(conversation: Item[], updates: { seq: number; kind: string;
         role: String(u.role ?? "assistant"),
         text: String(u.text ?? ""),
         messageId: String(u.messageId ?? `seq-${u.seq}`),
-        done: u.delta !== true,
+        done: !boolean(u.delta),
       });
     } else if (kind === "tool-call") {
       out = [...out, { seq: u.seq, kind: "tool-call", id: String(u.id ?? ""), name: String(u.name ?? ""), arguments: u.arguments }];
