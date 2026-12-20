@@ -22,10 +22,13 @@ import { fold, type Item } from "./conversation";
 import { firstPage, olderPage, wantsMore, type Paged } from "./paging";
 import { declareSurface } from "./slots";
 import { SlotView, KeyedSlotView } from "./slotview";
-import { SettingsView } from "./Settings";
+import { declareSurfaceContributions } from "./contributions";
 
 // The places this surface announces; a contribution fills one.
 declareSurface();
+// The interface's own pages are contributions like any other (slots.md §A contribution
+// fills one slot): the settings page is the `settings` key of `main`.
+declareSurfaceContributions();
 
 // One rendered item of the conversation.
 function ItemView({ item }: { item: Item }) {
@@ -217,10 +220,10 @@ export function App() {
         />
       </aside>
       <main style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+        {/* the `main` page: the settings page is a contribution (key `settings`); the
+            conversation is the interface's own key and drawn below */}
         <KeyedSlotView slot="main" slotKey={view} data={{ view, sessions, active, requests, models: modelList }} />
-        {view === "settings" ? (
-          <SettingsView />
-        ) : (
+        {view !== "settings" && (
           <>
         <div
           data-kind="conversation"
