@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { configDescribe, configSet } from "./api";
 import { describeConfig, isCredentialField, type ConfigField, type DescribedComponent } from "./config";
+import { SlotView } from "./slotview";
 
 function FieldRow({
   component,
@@ -84,6 +85,8 @@ export function SettingsView() {
     <div data-page="settings" style={{ padding: "var(--space-lg)", overflow: "auto" }}>
       <h2 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>Settings</h2>
       {error && <div style={{ color: "var(--color-error)" }}>{error}</div>}
+      {/* the settings extension point: contributions over the deployment's configuration */}
+      <SlotView slot="settings.section" data={{ sections: described, reload: () => void load() }} />
       {sections.length === 0 && !error && (
         <div style={{ color: "var(--color-text-muted)" }}>No deployment configuration to show.</div>
       )}

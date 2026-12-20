@@ -2,7 +2,7 @@
 // the requests the harness sent (approval, question). It displays what the server pushed and
 // sends back what the user chose — nothing more (docs/reference/webui.md).
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import {
   attach,
   answer,
@@ -21,6 +21,7 @@ import { subscribe, type RequestMessage, type StreamEvent } from "./stream";
 import { fold, type Item } from "./conversation";
 import { firstPage, olderPage, wantsMore, type Paged } from "./paging";
 import { declareSurface } from "./slots";
+import { SlotView, KeyedSlotView } from "./slotview";
 import { SettingsView } from "./Settings";
 
 // The places this surface announces; a contribution fills one.
@@ -209,8 +210,14 @@ export function App() {
             </li>
           ))}
         </ul>
+        {/* the sidebar's extension point: the surface's own context is the data */}
+        <SlotView
+          slot="sidebar.panellist"
+          data={{ sessions, active, view, select: (id: string) => void select(id), setView }}
+        />
       </aside>
       <main style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+        <KeyedSlotView slot="main" slotKey={view} data={{ view, sessions, active, requests, models: modelList }} />
         {view === "settings" ? (
           <SettingsView />
         ) : (
@@ -230,15 +237,21 @@ export function App() {
           )}
           {error && <div style={{ color: "var(--color-error)" }}>{error}</div>}
           {paged.conversation.map((item, i) => (
-            <ItemView key={`${item.kind}-${item.seq}-${i}`} item={item} />
+            <Fragment key={`${item.kind}-${item.seq}-${i}`}>
+              <ItemView item={item} />
+              {item.kind === "message" && <SlotView slot="conversation.message" data={item} />}
+              {item.kind === "tool-call" && <SlotView slot="conversation.toolcall" data={item} />}
+            </Fragment>
           ))}
           {requests.map((r) => (
-            <RequestCard
-              key={r.id}
-              session={active ?? ""}
-              request={r}
-              onAnswered={() => setRequests((rs) => rs.filter((x) => x.id !== r.id))}
-            />
+            <Fragment key={r.id}>
+              <RequestCard
+                session={active ?? ""}
+                request={r}
+                onAnswered={() => setRequests((rs) => rs.filter((x) => x.id !== r.id))}
+              />
+              <SlotView slot="conversation.request" data={r} />
+            </Fragment>
           ))}
         </div>
         {modelList.length > 0 && (
@@ -293,6 +306,8 @@ export function App() {
             </button>
           )}
         </form>
+        {/* the input's extension point: the draft and the mode, as slots.md names them */}
+        <SlotView slot="conversation.input" data={{ mode: "prompt", draft }} />
           </>
         )}
       </main>
