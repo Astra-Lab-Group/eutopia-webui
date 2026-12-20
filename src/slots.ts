@@ -66,6 +66,7 @@ export function declareSurface(): void {
   declareSlot("main", "keyed", "root", "page");
   declareSlot("sidebar.panellist", "list", "root", "action");
   declareSlot("conversation.message", "list", "session", "view");
+  declareSlot("conversation.toolcall", "list", "session", "view");
   declareSlot("conversation.input", "single", "session", "form");
   declareSlot("conversation.request", "list", "session", "view");
   declareSlot("settings.section", "list", "root", "form");
