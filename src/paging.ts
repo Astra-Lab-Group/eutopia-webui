@@ -4,6 +4,7 @@
 // (docs/reference/webui.md §A long conversation is paged).
 
 import { fold, toPage, type Item, type Page } from "./conversation.ts";
+import { boolean } from "./wire.ts";
 
 export interface Paged {
   conversation: Item[];
@@ -17,7 +18,7 @@ export function firstPage(page: Page): Paged {
   return {
     conversation: fold([], page.items).conversation,
     cursor: page.cursor ?? null,
-    hasMore: page.has_more === true,
+    hasMore: boolean(page.has_more),
   };
 }
 
@@ -27,12 +28,12 @@ export function firstPage(page: Page): Paged {
  * page rather than merging the two.
  */
 export function olderPage(paged: Paged, page: Page): Paged {
-  if (page.reset === true) return firstPage(page);
+  if (boolean(page.reset)) return firstPage(page);
   const older = fold([], page.items).conversation;
   return {
     conversation: [...older, ...paged.conversation],
     cursor: page.cursor ?? null,
-    hasMore: page.has_more === true,
+    hasMore: boolean(page.has_more),
   };
 }
 
