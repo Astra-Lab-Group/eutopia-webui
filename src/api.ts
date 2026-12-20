@@ -60,7 +60,7 @@ export interface NewSession {
 
 /** Open a new session: the server allocates the identifier (protocol.md §The session). */
 export async function newSession(): Promise<NewSession> {
-  const reply = await rpc<unknown>("session/new", {});
+  const reply = await rpc<unknown>("session-new", {});
   // The reply is the identifier, or an object carrying it with the capability set.
   if (typeof reply === "string") return { session: reply };
   if (reply && typeof reply === "object") {
@@ -71,23 +71,23 @@ export async function newSession(): Promise<NewSession> {
 }
 
 export function attach(session: string, cursor: string | null = null): Promise<Page> {
-  return rpc<Page>("session/attach", cursor ? { session, cursor } : { session });
+  return rpc<Page>("session-attach", cursor ? { session, cursor } : { session });
 }
 
 export function history(session: string, cursor: string | null = null): Promise<Page> {
-  return rpc<Page>("session/history", cursor ? { session, cursor } : { session });
+  return rpc<Page>("session-history", cursor ? { session, cursor } : { session });
 }
 
 export function prompt(session: string, text: string, mode?: string): Promise<unknown> {
-  return rpc("session/prompt", mode ? { session, text, mode } : { session, text });
+  return rpc("session-prompt", mode ? { session, text, mode } : { session, text });
 }
 
 export function cancel(session: string): Promise<unknown> {
-  return rpc("session/cancel", { session });
+  return rpc("session-cancel", { session });
 }
 
 export function answer(session: string, id: string, value: string): Promise<unknown> {
-  return rpc("session/answer", { session, id, answer: value });
+  return rpc("session-answer", { session, id, answer: value });
 }
 
 export interface ModelEntry {
@@ -99,7 +99,7 @@ export interface ModelEntry {
 }
 
 export function models(): Promise<ModelEntry[]> {
-  return rpc<ModelEntry[]>("session/models", {});
+  return rpc<ModelEntry[]>("session-models", {});
 }
 
 export function selectModel(
@@ -108,7 +108,7 @@ export function selectModel(
   model: string,
   reasoning?: string,
 ): Promise<unknown> {
-  return rpc("session/select-model", reasoning ? { session, provider, model, reasoning } : { session, provider, model });
+  return rpc("session-select-model", reasoning ? { session, provider, model, reasoning } : { session, provider, model });
 }
 
 /** The interface's own state: where the user last read. */
@@ -129,9 +129,9 @@ export interface DescribedComponent {
 }
 
 export function configDescribe(): Promise<DescribedComponent[] | { components: DescribedComponent[] }> {
-  return rpc("config/describe", {});
+  return rpc("config-describe", {});
 }
 
 export function configSet(component: string, field: string, value: unknown): Promise<unknown> {
-  return rpc("config/set", { component, field, value });
+  return rpc("config-set", { component, field, value });
 }
