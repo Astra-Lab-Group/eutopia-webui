@@ -7,11 +7,13 @@ import {
   attach,
   answer,
   cancel,
+  fork,
   history,
   listSessions,
   models,
   newSession,
   prompt,
+  rewind,
   selectModel,
   type ModelEntry,
   type Page,
@@ -30,30 +32,78 @@ declareSurface();
 // fills one slot): the settings page is the `settings` key of `main`.
 declareSurfaceContributions();
 
-// One rendered item of the conversation.
-function ItemView({ item }: { item: Item }) {
+// One rendered item of the conversation. RESULT is the result item paired with this call, so a
+// `tool.call.toolview` contribution receives `(id name arguments result)`, which is the whole
+// of what slots.md says it is given. ON_FORK and ON_REWIND are what a user message offers:
+// protocol.md §Session says `at` is the entry id of the user input being acted on, and a
+// message's own `messageId` is that entry's id.
+function ItemView({
+  item,
+  result,
+  onFork,
+  onRewind,
+}: {
+  item: Item;
+  result?: Item;
+  onFork?: (at: string) => void;
+  onRewind?: (at: string, text: string) => void;
+}) {
   if (item.kind === "message") {
+    const user = item.role === "user";
+    const at = item.messageId;
     return (
       <div
         data-kind="message"
         data-role={item.role}
-        className={item.role === "user" ? "u-message-user" : "u-message-assistant"}
+        className={user ? "u-message-user" : "u-message-assistant"}
         style={{ whiteSpace: "pre-wrap" }}
       >
         {item.text}
+        {user && at && (
+          <div style={{ display: "flex", gap: "var(--space-sm)", marginTop: "var(--space-sm)" }}>
+            <button
+              type="button"
+              data-action="fork"
+              data-at={at}
+              className="u-btn-secondary"
+              onClick={() => onFork?.(at)}
+            >
+              Branch here
+            </button>
+            <button
+              type="button"
+              data-action="rewind"
+              data-at={at}
+              className="u-btn-secondary"
+              onClick={() => onRewind?.(at, item.text)}
+            >
+              Start again here
+            </button>
+          </div>
+        )}
       </div>
     );
   }
   if (item.kind === "tool-call") {
+    // slots.md: a tool call with its result is the `tool.call.toolview` contribution's data
+    // `(id name arguments result)`. The shell shows the call and the place its view fills;
+    // the result arrives as its own item and is paired here by id.
     return (
-      <pre data-kind="tool-call" className="u-tool-call">
-        {item.name}({JSON.stringify(item.arguments)})
-      </pre>
+      <div data-kind="tool-call" data-tool-id={item.id} className="u-tool-call">
+        <details>
+          <summary>{item.name}</summary>
+          <pre>{JSON.stringify(item.arguments, null, 2)}</pre>
+        </details>
+        <SlotView
+          slot="tool.call.toolview"
+          data={{ id: item.id, name: item.name, arguments: item.arguments, result }}
+        />
+      </div>
     );
   }
   if (item.kind === "result") {
     return (
-      <pre data-kind="result" data-status={item.status} className="u-code-block">
+      <pre data-kind="result" data-status={item.status} data-tool-id={item.id} className="u-code-block">
         {typeof item.content === "string" ? item.content : JSON.stringify(item.content)}
       </pre>
     );
@@ -63,6 +113,18 @@ function ItemView({ item }: { item: Item }) {
       {item.state}
     </div>
   );
+}
+
+// The identifier a fork or a rewind answered. protocol.md §Session: both answer
+// `{ session: <new id> }`; a bare string is the same value.
+function idOf(reply: unknown): string {
+  if (typeof reply === "string") return reply;
+  if (reply && typeof reply === "object") {
+    const r = reply as { session?: unknown; id?: unknown };
+    const v = r.session ?? r.id;
+    if (typeof v === "string") return v;
+  }
+  return "";
 }
 
 function RequestCard({
@@ -158,6 +220,48 @@ export function App() {
     }
   }, [select]);
 
+  // A fork branches at a completed turn: protocol.md §Session says the new record keeps every
+  // entry before `at`, and the branch is a new session the interface opens as a new tab. This
+  // shell keeps one tab, so it selects the branch once it exists.
+  const doFork = useCallback(
+    async (at: string) => {
+      if (!active) return;
+      try {
+        const reply = await fork(active, at);
+        const next = idOf(reply);
+        if (next) {
+          await select(next);
+          listSessions().then(setSessions).catch(() => {});
+        }
+      } catch (e: unknown) {
+        setError(String(e));
+      }
+    },
+    [active, select],
+  );
+
+  // A rewind keeps the tab and the visible position; only the identifier behind the tab
+  // changes. It appends the new user input, so the text is the one the user typed.
+  const doRewind = useCallback(
+    async (at: string, text: string) => {
+      if (!active) return;
+      try {
+        const reply = await rewind(active, at, text);
+        const next = idOf(reply);
+        if (next) {
+          setPaged({ conversation: [], cursor: null, hasMore: false });
+          setActive(next);
+          const page: Page = await attach(next);
+          setPaged(firstPage(page));
+          listSessions().then(setSessions).catch(() => {});
+        }
+      } catch (e: unknown) {
+        setError(String(e));
+      }
+    },
+    [active],
+  );
+
   useEffect(() => {
     if (!active) return;
     const off = subscribe(active, (ev: StreamEvent) => {
@@ -206,7 +310,7 @@ export function App() {
         </button>
         <ul style={{ listStyle: "none", padding: 0, margin: "var(--space-md) 0 0", overflow: "auto", flex: 1 }}>
           {sessions.map((s) => (
-            <li key={s.id}>
+            <li key={s.id} data-slot="sidebar.session">
               <button
                 data-session={s.id}
                 onClick={() => void select(s.id)}
@@ -214,6 +318,8 @@ export function App() {
               >
                 {s.title ?? s.id}
               </button>
+              {/* slots.md: one session summary is this slot's data, `(id state lastActivity title)` */}
+              <SlotView slot="sidebar.session" data={s} />
             </li>
           ))}
         </ul>
@@ -253,7 +359,16 @@ export function App() {
           {error && <div style={{ color: "var(--color-error)" }}>{error}</div>}
           {paged.conversation.map((item, i) => (
             <Fragment key={`${item.kind}-${item.seq}-${i}`}>
-              <ItemView item={item} />
+              <ItemView
+                item={item}
+                result={
+                  item.kind === "tool-call"
+                    ? paged.conversation.find((x) => x.kind === "result" && x.id === item.id)
+                    : undefined
+                }
+                onFork={(at) => void doFork(at)}
+                onRewind={(at, text) => void doRewind(at, text)}
+              />
               {item.kind === "message" && <SlotView slot="conversation.message" data={item} />}
               {item.kind === "tool-call" && <SlotView slot="conversation.toolcall" data={item} />}
             </Fragment>

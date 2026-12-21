@@ -86,6 +86,17 @@ export function cancel(session: string): Promise<unknown> {
   return rpc("session-cancel", { session });
 }
 
+// protocol.md §Session: a fork branches at a completed turn and is a new session; a rewind
+// forks there and keeps the branch as the current session (the tab stays, the identifier
+// behind it changes). `at` is the entry id of the user input being acted on.
+export function fork(session: string, at: string): Promise<unknown> {
+  return rpc("session-fork", { session, at });
+}
+
+export function rewind(session: string, at: string, text: string): Promise<unknown> {
+  return rpc("session-rewind", { session, at, text });
+}
+
 export function answer(session: string, id: string, value: string): Promise<unknown> {
   return rpc("session-answer", { session, id, answer: value });
 }
