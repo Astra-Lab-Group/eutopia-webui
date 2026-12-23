@@ -16,6 +16,7 @@ export interface Message {
   done: boolean;
   /** The turn this piece belongs to, when known; the interface shows one turn at a time. */
   turn?: number;
+  attachments?: { id: string; mediaType?: string; bytes?: number; digest?: string }[];
 }
 
 export interface ToolCall {
@@ -87,6 +88,15 @@ export function fold(conversation: Item[], updates: { seq: number; kind: string;
     lastSeq = u.seq;
     const kind = u.kind;
     if (kind === "message") {
+      const attachments = Array.isArray(u.attachments)
+        ? u.attachments.filter((value): value is Record<string, unknown> => !!value && typeof value === "object")
+            .map((value) => ({
+              id: String(value.id ?? ""),
+              mediaType: value.mediaType === undefined ? undefined : String(value.mediaType),
+              bytes: value.bytes === undefined ? undefined : numeric(value.bytes),
+              digest: value.digest === undefined ? undefined : String(value.digest),
+            }))
+        : undefined;
       out = appendMessage(out, {
         seq: u.seq,
         kind: "message",
@@ -94,6 +104,7 @@ export function fold(conversation: Item[], updates: { seq: number; kind: string;
         text: String(u.text ?? ""),
         messageId: String(u.messageId ?? `seq-${u.seq}`),
         done: !boolean(u.delta),
+        ...(attachments?.length ? { attachments } : {}),
       });
     } else if (kind === "tool-call") {
       out = [...out, { seq: u.seq, kind: "tool-call", id: String(u.id ?? ""), name: String(u.name ?? ""), arguments: u.arguments }];

@@ -2,8 +2,8 @@
 
 English | [中文](webui.zh.md)
 
-How to build, test and style the interface. This is a how-to: it assumes a checkout and
-[pnpm](https://pnpm.io) on the machine, and it does not restate the contract (that is
+How to build, test and style the interface. This is a how-to: it assumes a checkout and the
+repository's declared Guix development environment; it does not restate the contract (that is
 [WebUI](../reference/webui.md)).
 
 ## Scope
@@ -31,6 +31,15 @@ The Node dependency graph is declared by `package.json` and **frozen by `pnpm-lo
 the npm-world supplement to Guix: Guix pins the toolchain (Node, pnpm, Python), pnpm pins the
 package graph. Both are committed; neither is hand-edited.
 
+The repository's Guix development environment supplies GNU Make, Node 24, pnpm 12.16.1 and
+Python. If the public `astra-guix` checkout is beside this repository, enter it with:
+
+```sh
+guix shell -L ../astra-guix -D -f guix.scm -- make check
+```
+
+Inside that environment, the commands below are the normal development loop:
+
 ```sh
 pnpm install --frozen-lockfile      # what CI and a fresh checkout run: refuses a drift
 pnpm add <pkg>                      # changes package.json and the lock file together
@@ -44,6 +53,44 @@ package. `--frozen-lockfile` is the check.
 **No dependency enters without a reason.** The renderer is React and the bundler is Vite
 (one addition each, recorded here); a package beyond that is a design decision, not an
 import.
+
+## Test a turn in an isolated Chromium environment
+
+Use Linux with Node 24, Guile 3 with the harness dependencies, Bubblewrap and a
+**test-environment-provided Chromium Headless Shell**. Keep the source checkouts beside
+this repository as in the harness acceptance suite.
+
+The browser executable is an explicit input, not a host fallback:
+
+```sh
+EUTOPIA_BROWSER=/opt/test-browsers/chromium-headless-shell make browser-check
+```
+
+A runner may point `EUTOPIA_BROWSER` at a wrapper that supplies the pinned browser's
+libraries and other isolated environment variables. The wrapper and binary belong to the
+runner image or test cache; they are not installed from, or guessed by, the host desktop.
+Set `BROWSER_ARTIFACTS` to a fresh directory to keep screenshots.
+
+The test builds the interface and starts a loopback adapter, a separate harness and a
+fresh browser profile. Only the model is scripted. It asks the terminal for fixed commands;
+no prompt becomes shell input. The test expands calls, checks each result against its call
+and compares the displayed turn before and after reloading. Missing prerequisites fail
+this separate integration target; `make check` alone does not prove browser behaviour.
+
+The browser target also exercises the multi-client boundaries: independent sessions, two tabs
+attached to one session, observer cancellation refusal, a delayed history response, a recipient
+disconnect during approval, simultaneous answers, and recovery after a network interruption.
+It also branches a completed two-turn conversation, checks the original and forked histories,
+and rewinds the second user message through the editable replacement control.
+Run one scenario while debugging with `node test/browser/turn.mjs <scenario>`; the scenario names
+are `shared-answer`, `shared-cancel`, `slow-attach`, `disconnect`, `recipient-disconnect`,
+`answer-race`, `network-recovery`, `fork-and-rewind`, `attachment-round-trip` and
+`attachment-cancel`. These are real page interactions, not direct HTTP calls from the driver.
+
+The attachment scenario selects a file through the browser, uploads it in protocol-sized chunks,
+sends its reference with the message, reloads the session and downloads the same bytes. The
+companion `attachment-cancel` scenario aborts during a later chunk and checks that staging is
+removed rather than leaving an incomplete upload behind.
 
 ## The stack
 

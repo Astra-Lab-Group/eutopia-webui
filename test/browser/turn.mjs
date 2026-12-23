@@ -1,0 +1,566 @@
+// Drive Chromium over its private debugging pipe. Only the page talks to the adapter.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { createServer, createConnection } from 'node:net';
+import { tmpdir } from 'node:os';
+import { resolve, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const temp = await mkdtemp(join(tmpdir(), 'web-turn-'));
+const artifacts = process.env.BROWSER_ARTIFACTS;
+const children = [];
+const fixturePassword = randomUUID() + '测试';
+function start(bin, args, options) {
+  const child = spawn(bin, args, { detached: true, stdio: 'inherit', ...options });
+  children.push(child);
+  child.on('error', err => console.error(bin, err.message));
+  child.on('exit', (code, signal) => console.error('child-exit', bin, code, signal));
+  return child;
+}
+async function until(probe, label) {
+  const end = Date.now() + 15000;
+  do {
+    for (const child of children) {
+      assert.equal(child.signalCode, null, `${child.spawnfile} killed by ${child.signalCode}`);
+      assert.equal(child.exitCode, null, `${child.spawnfile} exited`);
+    }
+    const value = await probe();
+    if (value) return value;
+    await delay(60);
+  } while (Date.now() < end);
+  throw Error(`Timed out: ${label}`);
+}
+async function launch() {
+  if (process.env.BROWSER_TRACE) console.log('test temp', temp);
+  const probe = createServer();
+  probe.listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const { port } = probe.address();
+  await new Promise(resolve => probe.close(resolve));
+  const repos = ['eutopia', 'astra-norma', ...'cordis protocol ui-server cli tools delegation agency execution storage security rsi context extensions'.split(' ').map(s => `eutopia-${s}`)];
+  const paths = repos.map(repo => resolve('..', repo, 'src'));
+  const home = join(temp, 'home');
+  await mkdir(home);
+  await mkdir(join(home, 'config.d'), { mode: 0o700 });
+  await writeFile(join(home, 'config.d', 'access.scm'),
+    `(access (groups (editors (llm model))) (users (account (username "tester")
+       (password "${fixturePassword}") (enabled #t) (groups (editors)))))`, { mode: 0o400 });
+  const adapter = start('guile', ['-c', `(use-modules (eutopia web-adapter))
+    (web-adapter-main (list "guile" "test/browser/harness.scm") #:port ${port} #:assets "dist")`], {
+    env: { ...process.env, TMPDIR: temp, EUTOPIA_HOME: home, EUTOPIA_AGENTS_HOME: home,
+      GUILE_AUTO_COMPILE: '0', GUILE_LOAD_PATH: [...paths, process.env.GUILE_LOAD_PATH].filter(Boolean).join(':') },
+  });
+  console.log('adapter spawned', adapter.pid);
+  await until(() => new Promise(resolve => {
+    const c = createConnection(port, '127.0.0.1');
+    c.once('error', () => resolve(false));
+    c.once('connect', () => { c.destroy(); resolve(true); });
+  }), 'adapter');
+  console.log('adapter pid', adapter.pid);
+  return `http://127.0.0.1:${port}/`;
+}
+function connect() {
+  const browser = process.env.EUTOPIA_BROWSER;
+  assert.ok(browser, 'EUTOPIA_BROWSER must name the test-environment browser binary or wrapper');
+  const chromeProfile = join(temp, 'profile');
+  const chrome = start(browser, ['--headless', '--disable-gpu',
+    '--remote-debugging-pipe', `--user-data-dir=${chromeProfile}`, '--window-size=1280,900', 'about:blank'],
+    { stdio: ['ignore', 'ignore', 'inherit', 'pipe', 'pipe'] });
+  let id = 0, buffer = '';
+  const pending = new Map();
+  chrome.stdio[4].setEncoding('utf8').on('data', chunk => {
+    const frames = (buffer + chunk).split('\0');
+    buffer = frames.pop();
+    for (const frame of frames) {
+      const message = JSON.parse(frame);
+      if (process.env.BROWSER_TRACE && (message.id || message.method)) {
+        console.log('cdp-frame', message.id ?? message.method, message.error?.message ?? '');
+      }
+      if (process.env.BROWSER_TRACE && message.method?.startsWith('Network.')) {
+        console.log(message.method, message.params?.request?.url ?? message.params?.url ?? '',
+          message.params?.response?.status ?? '', message.params?.errorText ?? '');
+      }
+      pending.get(message.id)?.(message);
+    }
+  });
+  chrome.stdio[4].on('error', err => console.error('chrome pipe', err.message));
+  return (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    const key = ++id;
+    const timer = setTimeout(() => reject(Error(`No reply to ${method}`)), 15000);
+    pending.set(key, ({ result, error }) => {
+      clearTimeout(timer);
+      pending.delete(key);
+      if (error) reject(Error(error.message)); else resolve(result);
+    });
+    chrome.stdio[3].write(JSON.stringify({ id: key, method, params, sessionId }) + '\0');
+  });
+}
+async function tab(cdp, url) {
+  const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
+  const send = (method, params) => cdp(method, params, sessionId);
+  async function evaluate(expression) {
+    const reply = await send('Runtime.evaluate', { expression, returnByValue: true });
+    if (reply.exceptionDetails) throw Error(reply.exceptionDetails.exception?.description);
+    return reply.result.value;
+  }
+  const wait = expr => until(() => evaluate(expr), expr);
+  const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  async function login(negative = false) {
+    try {
+      await wait(`!!document.querySelector('[name="username"]')`);
+    } catch (error) {
+      console.log('login location', await evaluate('location.href'), await evaluate('document.readyState'));
+      console.log('login DOM', (await evaluate('document.body.innerText')).slice(0, 1200));
+      console.log('login HTML', (await evaluate('document.body.innerHTML')).slice(0, 1800));
+      throw error;
+    }
+    assert.equal(await evaluate(`!!document.querySelector('[data-action="new-session"]')`), false);
+    await evaluate(`document.querySelector('[name="username"]').focus()`);
+    await send('Input.insertText', { text: 'tester' });
+    for (const text of negative ? ['invalid', fixturePassword] : [fixturePassword]) {
+      await evaluate(`document.querySelector('[name="password"]').select()`);
+      await send('Input.insertText', { text });
+      await click('[data-action="login"]');
+      if (text !== fixturePassword) {
+        await wait(`!!document.querySelector('[role="alert"]')`);
+        assert.equal(await evaluate(`!!document.querySelector('[data-action="new-session"]')`), false);
+      }
+    }
+    await wait(`!!document.querySelector('[data-action="new-session"]')`);
+  }
+  if (process.env.BROWSER_TRACE) await send('Network.enable');
+  const navigation = await send('Page.navigate', { url });
+  assert.ok(!navigation.errorText, navigation.errorText);
+  await wait(`location.href === ${JSON.stringify(url)}`);
+  await login(process.argv[2] === 'access');
+  await wait(`!!document.querySelector('[data-action="new-session"]')`);
+  await click('[data-action="new-session"]');
+  const sid = await wait(`document.querySelector('.u-session-row-active')?.dataset.session`);
+  const submit = async text => {
+    await evaluate(`document.querySelector('input.u-composer-input').focus()`);
+    await send('Input.insertText', { text });
+    await click('form button[type="submit"]');
+  };
+  const rows = () => evaluate(`[...document.querySelectorAll('[data-kind]:not([data-kind="conversation"])')].map(n =>
+    [n.dataset.kind,n.dataset.toolId,n.dataset.status,n.innerText.trim()])`);
+  const screenshot = async name => {
+    if (!artifacts) return;
+    const { data } = await send('Page.captureScreenshot');
+    await writeFile(join(artifacts, name + '.png'), Buffer.from(data, 'base64'));
+  };
+  const close = () => cdp('Target.closeTarget', { targetId });
+  const setFile = async (path) => {
+    const { root } = await send('DOM.getDocument', { depth: -1 });
+    const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: '[data-action="attachment-input"]' });
+    await send('DOM.setFileInputFiles', { nodeId, files: [path] });
+  };
+  const evaluateAsync = async (expression) => {
+    const reply = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    if (reply.exceptionDetails) throw Error(reply.exceptionDetails.exception?.description);
+    return reply.result.value;
+  };
+  return { sid, submit, rows, screenshot, wait, click, evaluate, evaluateAsync, send, close, setFile, login };
+}
+async function verify(page, phase) {
+  await page.wait(`document.querySelector('[data-kind="done"]')?.textContent==='concluded'`);
+  await page.evaluate(`document.querySelectorAll('[data-kind="tool-call"] summary').forEach(n => n.click())`);
+  const rows = await page.rows();
+  console.log(phase, JSON.stringify(rows));
+  await page.screenshot(phase);
+  assert.deepEqual(rows.map(r => r[0]), ['message','tool-call','result','tool-call','result','message','done']);
+  assert.match(rows[0][3], /^write and read/);
+  for (const [pos, id, command, output] of [[1,'call-1','echo browser-marker > marker && echo written','written'],[3,'call-2','cat marker','browser-marker']]) {
+    assert.equal(rows[pos][1], id);
+    assert.ok(rows[pos][3].includes(command));
+    assert.deepEqual(rows[pos+1], ['result',id,'ok',output]);
+  }
+  assert.equal(rows[5][3], 'got: browser-marker');
+  return rows;
+}
+// session-ownership.md: recipients can answer a request, but only the
+// current writer may cancel. Exercise these independently on fresh turns.
+async function sharedTurn(cdp, url, writer, scenario) {
+  const viewer = await tab(cdp, url);
+  const slow = scenario === 'slow-attach';
+  // Hold consumption of one real response, without changing any request or data.
+  if (slow) await viewer.evaluate(`(() => {
+    const json = Response.prototype.json;
+    Response.prototype.json = async function () {
+      const body = await json.call(this);
+      if (this.url.endsWith('/api/rpc') && Array.isArray(body.items)) {
+        Response.prototype.json = json;
+        await new Promise(resolve => { window.releasePage = resolve; });
+      }
+      return body;
+    };
+  })()`);
+  await viewer.click(`[data-session="${writer.sid}"]`);
+  const selected = `document.querySelector('.u-session-row-active')?.dataset.session==='${writer.sid}'`;
+  await viewer.wait(slow ? `typeof window.releasePage === 'function'` : selected);
+  const approval = '[data-request-kind="approval"]';
+  await writer.submit('write and read');
+  if (slow) {
+    await writer.wait(`!!document.querySelector('${approval}')`);
+    await viewer.evaluate('window.releasePage()');
+    await viewer.wait(selected);
+  }
+  for (const user of [writer, viewer]) {
+    await user.wait(`document.querySelector('${approval}')?.innerText.includes('echo browser-marker')`);
+  }
+  if (scenario === 'shared-cancel') {
+    await viewer.evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent==='Cancel').click()`);
+    await viewer.wait(`!!document.querySelector('[data-kind="done"], [role="alert"]')`);
+    await viewer.screenshot('observer-cancel');
+    console.log('observer after cancel', JSON.stringify(await viewer.rows()));
+    assert.equal(await writer.evaluate(`document.querySelectorAll('${approval}').length`), 1,
+      'an observer cancelled the writer’s turn');
+    assert.ok(await viewer.evaluate(`document.querySelector('[role="alert"]')?.innerText.trim()`),
+      'the observer must see a refusal');
+  }
+  await viewer.click(`${approval} .u-approval-accept`);
+  for (const user of [viewer, writer]) {
+    await user.wait(`[...document.querySelectorAll('${approval}')].some(n => n.innerText.includes('cat marker'))`);
+    await user.screenshot(user === viewer ? 'observer-second' : 'writer-second');
+    console.log('pending second decision', JSON.stringify(await user.rows()));
+    assert.equal(await user.evaluate(`document.querySelectorAll('${approval}').length`), 1,
+      'a previously answered request is still actionable');
+  }
+  await writer.click(`${approval} .u-approval-accept`);
+  assert.deepEqual(await verify(viewer, 'observer'), await verify(writer, 'writer'));
+  console.log('PASS', scenario);
+}
+
+async function disconnect(cdp, url, writer) {
+  const approval = '[data-request-kind="approval"]';
+  await writer.submit('close while awaiting approval');
+  await writer.wait(`!!document.querySelector('${approval}')`);
+  await writer.close();
+  const next = await tab(cdp, url);
+  await next.click(`[data-session="${writer.sid}"]`);
+  await next.wait(`!!document.querySelector('[data-kind="done"]')`);
+  assert.equal(await next.evaluate(`document.querySelectorAll('${approval}').length`), 0);
+  const { stat } = await import('node:fs/promises');
+  await assert.rejects(stat(join(temp, 'workspace', 'marker')), { code: 'ENOENT' });
+  await next.submit('new turn after disconnect');
+  await next.wait(`!!document.querySelector('${approval}')`);
+  await next.click(`${approval} .u-approval-refuse`);
+  await next.wait(`document.querySelectorAll('[data-kind="done"]').length === 2`);
+  console.log('PASS disconnect');
+}
+
+async function recipientDisconnect(cdp, url, writer) {
+  const viewer = await tab(cdp, url);
+  const approval = '[data-request-kind="approval"]';
+  await viewer.click(`[data-session="${writer.sid}"]`);
+  await viewer.wait(`document.querySelector('.u-session-row-active')?.dataset.session==='${writer.sid}'`);
+  await writer.submit('write and read');
+  for (const user of [writer, viewer]) {
+    await user.wait(`document.querySelector('${approval}')?.innerText.includes('echo browser-marker')`);
+  }
+  await viewer.close();
+  await writer.wait(`!!document.querySelector('${approval}')`);
+  await writer.click(`${approval} .u-approval-accept`);
+  await writer.wait(`[...document.querySelectorAll('${approval}')].some(n => n.innerText.includes('cat marker'))`);
+  await writer.click(`${approval} .u-approval-accept`);
+  await verify(writer, 'writer-after-recipient-disconnect');
+  console.log('PASS recipient-disconnect');
+}
+
+async function answerRace(cdp, url, writer) {
+  const viewer = await tab(cdp, url);
+  const approval = '[data-request-kind="approval"]';
+  await viewer.click(`[data-session="${writer.sid}"]`);
+  await viewer.wait(`document.querySelector('.u-session-row-active')?.dataset.session==='${writer.sid}'`);
+  await writer.submit('write and read');
+  for (const user of [writer, viewer]) {
+    await user.wait(`document.querySelector('${approval}')?.innerText.includes('echo browser-marker')`);
+  }
+  await Promise.all([
+    viewer.click(`${approval} .u-approval-accept`),
+    writer.click(`${approval} .u-approval-accept`),
+  ]);
+  await writer.wait(`!!document.querySelector('${approval}') && document.querySelector('${approval}').innerText.includes('cat marker')`);
+  await writer.click(`${approval} .u-approval-accept`);
+  const live = await verify(writer, 'writer-after-answer-race');
+  assert.deepEqual(await verify(viewer, 'viewer-after-answer-race'), live);
+  console.log('PASS answer-race');
+}
+
+async function networkRecovery(cdp, url, page) {
+  const approval = '[data-request-kind="approval"]';
+  await page.screenshot('signed-in');
+  await page.send('Network.enable');
+  const errors = async () => page.evaluate(`document.body.innerText.includes('Sign-in failed')`);
+  await page.send('Network.emulateNetworkConditions', {
+    offline: true,
+    latency: 0,
+    downloadThroughput: 0,
+    uploadThroughput: 0,
+  });
+  await page.wait('navigator.onLine === false');
+  await page.send('Network.emulateNetworkConditions', {
+    offline: false,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  });
+  await page.wait('navigator.onLine === true');
+  await page.send('Page.reload');
+  await page.wait('location.href === ' + JSON.stringify(url));
+  await page.wait(`!!document.querySelector('input[name="username"]')`);
+  console.log('alert after reload', await page.evaluate(`document.body.innerText.slice(0,600)`));
+  assert.equal(await errors(), false);
+  await page.screenshot('login-page');
+  await page.login();
+  const session = `[data-session="${page.sid}"]`;
+  await page.wait(`!!document.querySelector('${session}')`);
+  await page.click(session);
+  await page.wait(`!!document.querySelector('${session}.u-session-row-active') &&
+    !!document.querySelector('input.u-composer-input:enabled')`);
+  await page.screenshot('reattached');
+  await page.submit('write and read');
+  await page.wait(`document.querySelector('${approval}')?.innerText.includes('echo browser-marker')`);
+  await page.click(`${approval} .u-approval-accept`);
+  await page.wait(`[...document.querySelectorAll('${approval}')].some(n => n.innerText.includes('cat marker'))`);
+  await page.click(`${approval} .u-approval-accept`);
+  await verify(page, 'after-network-recovery');
+  console.log('PASS network-recovery');
+}
+
+async function forkAndRewind(cdp, url, page) {
+  const original = page.sid;
+  await page.submit('branch first');
+  await page.wait(`document.querySelectorAll('[data-role="assistant"]').length === 1`);
+  await page.submit('branch second');
+  await page.wait(`document.querySelectorAll('[data-role="assistant"]').length === 2`);
+  const messages = await page.evaluate(`[...document.querySelectorAll('[data-role="user"]')].map(n => ({
+    text: n.childNodes[0]?.textContent,
+    fork: n.querySelector('[data-action="fork"]')?.dataset.at,
+    rewind: n.querySelector('[data-action="rewind"]')?.dataset.at,
+  }))`);
+  assert.deepEqual(messages.map(m => m.text), ['branch first', 'branch second']);
+  assert.ok(messages[1].fork && messages[1].rewind);
+  await page.click(`[data-action="fork"][data-at="${messages[1].fork}"]`);
+  const branch = await page.wait(`(() => { const id = document.querySelector('.u-session-row-active')?.dataset.session; return id && id !== '${original}' ? id : false; })()`);
+  assert.equal(await page.evaluate(`document.querySelectorAll('[data-role="user"]').length`), 1);
+  assert.equal(await page.evaluate(`document.querySelector('[data-role="user"]')?.childNodes[0]?.textContent`), 'branch first');
+  await page.click(`[data-session="${original}"]`);
+  await page.wait(`document.querySelector('.u-session-row-active')?.dataset.session==='${original}'`);
+  assert.equal(await page.evaluate(`document.querySelectorAll('[data-role="user"]').length`), 2);
+  const second = await page.evaluate(`[...document.querySelectorAll('[data-role="user"]')][1].querySelector('[data-action="rewind"]')?.dataset.at`);
+  assert.ok(second);
+  await page.click(`[data-action="rewind"][data-at="${second}"]`);
+  await page.evaluate(`document.querySelector('[data-action="rewind-input"]').focus(); document.querySelector('[data-action="rewind-input"]').select()`);
+  await page.send('Input.insertText', { text: 'replacement text' });
+  await page.click('[data-action="rewind-confirm"]');
+  const rewound = await page.wait(`(() => { const id = document.querySelector('.u-session-row-active')?.dataset.session; return id && id !== '${original}' ? id : false; })()`);
+  assert.equal(await page.evaluate(`document.querySelectorAll('[data-role="user"]').length`), 2);
+  assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('[data-role="user"]')].map(n => n.childNodes[0]?.textContent)`), ['branch first', 'replacement text']);
+  console.log('PASS fork-and-rewind');
+}
+
+async function attachmentRoundTrip(cdp, url, page) {
+  const path = join(temp, 'browser-attachment.txt');
+  const content = 'attachment bytes from Chromium\n' + 'x'.repeat(1_048_600);
+  await writeFile(path, content);
+  await page.evaluate(`(() => {
+    const original = window.fetch;
+    window.__fetches = [];
+    window.fetch = (...args) => {
+      const entry = { url: String(args[0]), requestBody: args[1]?.body ?? null, done: false };
+      window.__fetches.push(entry);
+      return original(...args).then(async response => {
+        entry.done = true;
+        entry.status = response.status;
+        entry.body = await response.clone().text();
+        return response;
+      });
+    };
+  })()`);
+  await page.setFile(path);
+  await page.wait(`!!document.querySelector('[data-action="remove-attachment"]') || !!document.querySelector('[role="alert"]')`);
+  const uploadState = await page.evaluate(`JSON.stringify({
+    alert: document.querySelector('[role="alert"]')?.innerText,
+    progress: document.querySelector('[data-action="attachment-progress"]')?.innerText,
+    chip: document.querySelector('[data-action="remove-attachment"]')?.innerText,
+    fetches: window.__fetches.map(x => ({ method: JSON.parse(x.requestBody || '{}').method, index: JSON.parse(x.requestBody || '{}').params?.index, status: x.status, body: x.body })),
+  })`);
+  const uploadInfo = JSON.parse(uploadState);
+  if (uploadInfo.alert) throw Error(`attachment upload failed: ${uploadInfo.alert}`);
+  if (!uploadInfo.chip) throw Error(`attachment upload did not finish: ${uploadState}`);
+  await page.submit('attachment test');
+  await delay(3000);
+  const messageState = await page.evaluate(`JSON.stringify({
+    alert: document.querySelector('[role="alert"]')?.innerText,
+    body: document.body.innerText,
+    downloads: document.querySelectorAll('[data-action="download-attachment"]').length,
+    fetches: window.__fetches,
+  })`);
+  const messageInfo = JSON.parse(messageState);
+  if (!messageInfo.downloads) throw Error(`attachment reference did not reach history: ${messageState}`);
+  const shown = await page.evaluate(`document.querySelector('[data-action="download-attachment"]')?.textContent`);
+  assert.ok(shown?.includes('text/plain'));
+  const referenceId = await page.evaluate(`document.querySelector('[data-action="download-attachment"]')?.dataset.attachmentId`);
+  const sentBody = await page.evaluate(`window.__fetches.find(x => typeof x.requestBody === 'string' && x.requestBody.includes('session-prompt'))?.requestBody`);
+  assert.ok(sentBody?.includes(referenceId), `session-prompt did not carry the attachment reference; observed methods: ${JSON.stringify((await page.evaluate('window.__fetches')).map(x => ({ method: JSON.parse(x.requestBody || '{}').method, status: x.status })))}`);
+  const chunks = await page.evaluate(`window.__fetches.filter(x => x.requestBody?.includes('attachment-chunk')).length`);
+  assert.ok(chunks >= 2, `expected multiple upload chunks, saw ${chunks}`);
+  await page.evaluate(`(() => {
+    window.__downloaded = [];
+    const original = URL.createObjectURL;
+    URL.createObjectURL = blob => { window.__downloaded.push(blob); return original(blob); };
+  })()`);
+  await page.click('[data-action="download-attachment"]');
+  await page.wait(`window.__downloaded?.length === 1`);
+  const downloaded = await page.evaluateAsync('window.__downloaded[0].text()');
+  assert.equal(downloaded, content);
+  await page.evaluate('window.__beforeAttachmentReload = true');
+  await page.send('Page.reload');
+  await page.login();
+  await page.wait(`!window.__beforeAttachmentReload && !!document.querySelector('[data-session="${page.sid}"]')`);
+  await page.click(`[data-session="${page.sid}"]`);
+  await page.wait(`!!document.querySelector('[data-action="download-attachment"]')`);
+  console.log('PASS attachment-round-trip');
+}
+
+async function attachmentCancel(cdp, url, page) {
+  const path = join(temp, 'cancelled-upload.txt');
+  const content = 'x'.repeat(2_200_000);
+  await writeFile(path, content);
+  await page.evaluate(`(() => {
+    const original = window.fetch;
+    window.__fetches = [];
+    window.fetch = (...args) => {
+      const request = JSON.parse(args[1]?.body ?? '{}');
+      const entry = { method: request.method, params: request.params, done: false };
+      window.__fetches.push(entry);
+      if (request.method === 'attachment-chunk' && request.params?.index === 1) {
+        return new Promise((resolve, reject) => {
+          const signal = args[1]?.signal;
+          signal?.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true });
+        });
+      }
+      return original(...args).then(async response => {
+        entry.done = true;
+        entry.status = response.status;
+        entry.body = await response.clone().text();
+        return response;
+      });
+    };
+  })()`);
+  await page.setFile(path);
+  await page.wait(`document.querySelector('[data-action="attachment-progress"]')?.innerText.includes('1048576/')`);
+  const uploadId = await page.evaluate(`window.__fetches.find(x => x.method === 'attachment-open')?.params?.uploadId`);
+  await page.click('[data-action="attachment-progress"] button');
+  await page.wait(`!document.querySelector('[data-action="attachment-progress"]')`);
+  const aborted = await page.evaluate(`window.__fetches.some(x => x.method === 'attachment-abort' && x.done && x.status === 200)`);
+  assert.ok(aborted, 'cancelling the upload did not send attachment-abort');
+  assert.equal(await page.evaluate(`document.querySelectorAll('[data-action="remove-attachment"]').length`), 0);
+  const { stat } = await import('node:fs/promises');
+  await assert.rejects(stat(join(temp, 'attachments', 'uploads', String(uploadId))), { code: 'ENOENT' });
+  console.log('PASS attachment-cancel');
+}
+
+async function independentTurns(cdp, url, page) {
+  const observer = await tab(cdp, url);
+  assert.notEqual(page.sid, observer.sid);
+  const approval = '[data-request-kind="approval"]';
+  async function decision(target, other, command, choice) {
+    await target.wait(`!!document.querySelector('${approval}') || !!document.querySelector('[data-kind="done"]')`);
+    const card = await target.evaluate(`document.querySelector('${approval}')?.innerText`);
+    assert.ok(card?.includes(command), `Expected approval for ${command}: ${JSON.stringify(await target.rows())}`);
+    assert.equal(await target.evaluate(`document.querySelectorAll('${approval}').length`), 1, 'duplicate approval');
+    assert.equal(await other.evaluate(`document.querySelectorAll('${approval}').length`), 0, 'approval reached a different session');
+    await target.screenshot(choice + '-' + command.split(' ')[0]);
+    await target.click(`${approval} .u-approval-${choice}`);
+    await target.wait(`!document.querySelector('${approval}') || !document.querySelector('${approval}').innerText.includes(${JSON.stringify(command)})`);
+  }
+  const cancelled = await tab(cdp, url);
+  await cancelled.submit('cancel before writing');
+  await cancelled.wait(`!!document.querySelector('${approval}')`);
+  await page.submit('write and read');
+  await page.wait(`!!document.querySelector('${approval}')`);
+  await cancelled.evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent==='Cancel').click()`);
+  await cancelled.wait(`document.querySelector('[data-kind="done"]')?.textContent==='cancelled'`);
+  assert.equal(await cancelled.evaluate(`document.querySelectorAll('${approval}').length`), 0);
+  console.log('cancelled', JSON.stringify(await cancelled.rows()));
+  assert.equal(await page.evaluate(`document.querySelectorAll('${approval}').length`), 1);
+  await observer.submit('decline the write');
+  await decision(observer, cancelled, 'echo browser-marker', 'refuse');
+  await observer.wait(`!!document.querySelector('[data-kind="done"]')`);
+  const refused = await observer.rows();
+  console.log('refused', JSON.stringify(refused));
+  assert.deepEqual(refused.filter(r => r[0] === 'result').map(r => r[2]), ['refused']);
+  const { stat } = await import('node:fs/promises');
+  await assert.rejects(stat(join(temp, 'workspace', 'marker')), { code: 'ENOENT' });
+  assert.equal(await page.evaluate(`document.querySelectorAll('${approval}').length`), 1);
+  await decision(page, observer, 'echo browser-marker', 'accept');
+  await decision(page, observer, 'cat marker', 'accept');
+  const live = await verify(page, 'live');
+  assert.deepEqual(await observer.rows(), refused, 'the other session received updates');
+  await page.evaluate('window.beforeReload = true');
+  await page.send('Page.reload');
+  await page.login();
+  await page.wait(`!window.beforeReload && !!document.querySelector('[data-session="${page.sid}"]')`);
+  await page.click(`[data-session="${page.sid}"]`);
+  assert.deepEqual(await verify(page, 'history'), live);
+  console.log('PASS isolated cancel, refusal without a write, two approvals and identical history');
+}
+
+try {
+  if (artifacts) await mkdir(artifacts, { recursive: true });
+  const url = await launch();
+  const cdp = connect();
+  const page = await tab(cdp, url);
+  try {
+    const scenario = process.argv[2];
+    if (!scenario) await independentTurns(cdp, url, page);
+    else if (scenario === 'access') {
+      const file = join(temp, 'deployment.scm');
+      const before = await readFile(file, 'utf8');
+      await page.click('[data-action="settings"]');
+      async function edit(field, text) {
+        const row = `[data-component="llm"] [data-field="${field}"]`;
+        await page.wait(`!!document.querySelector('${row} input')`);
+        await page.evaluate(`document.querySelector('${row} input').select()`);
+        await page.send('Input.insertText', { text });
+        await page.click(`${row} button`);
+      }
+      await edit('endpoint', 'memory://denied');
+      await page.wait(`document.querySelector('[role="alert"]')?.textContent.includes('permission-denied')`);
+      assert.equal((await readFile(file, 'utf8')) === before, true);
+      await page.screenshot('denied');
+      await edit('model', 'changed-by-editor');
+      await until(async () => (await readFile(file, 'utf8')).includes('changed-by-editor'), 'model saved');
+      console.log('PASS access');
+    }
+    else if (scenario === 'disconnect') await disconnect(cdp, url, page);
+    else if (scenario === 'recipient-disconnect') await recipientDisconnect(cdp, url, page);
+    else if (scenario === 'answer-race') await answerRace(cdp, url, page);
+    else if (scenario === 'network-recovery') await networkRecovery(cdp, url, page);
+    else if (scenario === 'fork-and-rewind') await forkAndRewind(cdp, url, page);
+    else if (scenario === 'attachment-round-trip') await attachmentRoundTrip(cdp, url, page);
+    else if (scenario === 'attachment-cancel') await attachmentCancel(cdp, url, page);
+    else {
+      assert.ok(['shared-cancel', 'shared-answer', 'slow-attach'].includes(scenario));
+      await sharedTurn(cdp, url, page, scenario);
+    }
+  } finally {
+    await cdp('Browser.close');
+  }
+} finally {
+  for (const child of children.reverse()) {
+    if (!child.pid) continue;
+    try { process.kill(-child.pid, 'SIGTERM'); } catch (err) { if (err.code !== 'ESRCH') throw err; }
+  }
+  await delay(250);
+  if (!process.env.BROWSER_KEEP_TEMP) {
+    await rm(temp, { recursive: true, force: true, maxRetries: 3 });
+  } else {
+    console.log('kept test temp', temp);
+  }
+}

@@ -2,9 +2,9 @@
 #
 # Nothing here installs anything. The toolchain arrives from `guix shell -D -f guix.scm`.
 
-SHELL := /bin/bash
+SHELL := bash
 
-.PHONY: check docs contract design build slot-tests site clean
+.PHONY: check docs contract design build slot-tests site clean browser-check browser-prereq
 
 # The documents themselves: they hold together, and they say what the
 # architecture says about this repository. Nothing here needs an implementation.
@@ -28,6 +28,26 @@ slot-tests:
 	node --test test/*.test.ts
 
 check: docs contract design build
+
+browser-prereq:
+	@test -n "$${EUTOPIA_BROWSER:-}" || { echo "EUTOPIA_BROWSER must name the pinned test browser or wrapper" >&2; exit 2; }
+	@test -x "$${EUTOPIA_BROWSER}" || { echo "EUTOPIA_BROWSER is not executable: $${EUTOPIA_BROWSER}" >&2; exit 2; }
+
+browser-check: browser-prereq
+	node node_modules/typescript/bin/tsc --noEmit
+	node node_modules/vite/bin/vite.js build
+	node test/browser/turn.mjs access
+	node test/browser/turn.mjs
+	node test/browser/turn.mjs shared-answer
+	node test/browser/turn.mjs shared-cancel
+	node test/browser/turn.mjs slow-attach
+	node test/browser/turn.mjs disconnect
+	node test/browser/turn.mjs recipient-disconnect
+	node test/browser/turn.mjs answer-race
+	node test/browser/turn.mjs network-recovery
+	node test/browser/turn.mjs fork-and-rewind
+	node test/browser/turn.mjs attachment-round-trip
+	node test/browser/turn.mjs attachment-cancel
 
 # Every bilingual pair was edited together.
 pairing:

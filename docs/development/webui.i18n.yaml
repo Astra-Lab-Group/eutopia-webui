@@ -4,8 +4,8 @@
 # section, for a reader. Re-record with:
 #   python3 scripts/verify-pairing.py --write
 /1:  # Developing the WebUI
-  en: 515b095cb45d8b0a
-  zh: d18e5519b18495fe
+  en: 80e673dac8ced5b1
+  zh: 73f685e077da0895
 /2/2:  # Developing the WebUI › Scope
   en: 997a1a8900d75ae6
   zh: ea9e74aa66276d5c
@@ -13,17 +13,20 @@
   en: 431a57770300fe13
   zh: 9d17fe8f47240716
 /4/4:  # Developing the WebUI › The toolchain is pnpm, and the lock file is the declaration
-  en: 9ce743a730b63c84
-  zh: 6973706dc1c51b83
-/5/5:  # Developing the WebUI › The stack
+  en: fbab8e13a28590df
+  zh: 609ad112dcf81498
+/5/5:  # Developing the WebUI › Test a turn in an isolated Chromium environment
+  en: e4ff09a2602b91b2
+  zh: f3d0c24152d3c884
+/6/6:  # Developing the WebUI › The stack
   en: 2d356ae19688e27c
   zh: 85a50aa9b3d89156
-/6/6:  # Developing the WebUI › The slot contract is not this repository's
+/7/7:  # Developing the WebUI › The slot contract is not this repository's
   en: 15107fd0b9158246
   zh: bbbdad1063e510f8
-/7/7:  # Developing the WebUI › The design tokens are DESIGN.md
+/8/8:  # Developing the WebUI › The design tokens are DESIGN.md
   en: 8e9652c5f6b9cad9
   zh: bcb7afd891c177cb
-/8/8:  # Developing the WebUI › The tree
+/9/9:  # Developing the WebUI › The tree
   en: 8229ef4e3bc46890
   zh: 944fa270f89fb1bf

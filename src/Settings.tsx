@@ -24,13 +24,17 @@ function FieldRow({
     field.present === undefined ? String(field.value ?? "") : "",
   );
   const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState("");
   const credential = isCredentialField(field.key);
 
   const save = useCallback(async () => {
     setSaving(true);
+    setFailure("");
     try {
       await configSet(component, field.key, draft);
       onChanged();
+    } catch (error) {
+      setFailure(String(error));
     } finally {
       setSaving(false);
       if (credential) setDraft("");
@@ -56,6 +60,7 @@ function FieldRow({
       <button type="button" className="u-btn-secondary" disabled={saving || draft === ""} onClick={() => void save()}>
         {saving ? "Saving…" : "Save"}
       </button>
+      {failure && <span role="alert" style={{ color: "var(--color-error)" }}>{failure}</span>}
     </li>
   );
 }

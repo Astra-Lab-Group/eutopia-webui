@@ -2,8 +2,8 @@
 
 [English](webui.md) | 中文
 
-如何构建、测试和给界面加样式。这是一篇 how-to：它假设有一份检出，并且机器上有
-[pnpm](https://pnpm.io)；它不复述契约（那是 [WebUI](../reference/webui.zh.md)）。
+如何构建、测试和给界面加样式。这是一篇 how-to：它假设有一份检出，并使用仓库声明的 Guix
+开发环境；它不复述契约（那是 [WebUI](../reference/webui.zh.md)）。
 
 ## 范围
 
@@ -27,6 +27,15 @@
 Node 依赖图由 `package.json` 声明，并由 **`pnpm-lock.yaml` 冻结**——它是 Guix 在 npm 世界
 的补充：Guix 钉工具链（Node、pnpm、Python），pnpm 钉包图。两者都入库，都不手改。
 
+仓库的 Guix 开发环境提供 GNU Make、Node 24、pnpm 12.16.1 和 Python。若公开的
+`astra-guix` 检出目录位于本仓库旁边，请这样进入环境：
+
+```sh
+guix shell -L ../astra-guix -D -f guix.scm -- make check
+```
+
+进入该环境后，下面是正常的开发循环：
+
 ```sh
 pnpm install --frozen-lockfile      # CI 与全新检出运行的那条：有漂移就拒绝
 pnpm add <pkg>                      # 同时修改 package.json 与锁文件
@@ -38,6 +47,38 @@ Guix 包属于同一类。`--frozen-lockfile` 就是那道检查。
 
 **依赖不无缘无故进来。** 渲染器是 React，构建器是 Vite（各一条，记在这里）；再多的包
 就是一个设计决策，不是一句 import。
+
+## 在隔离的 Chromium 环境中验证一轮任务
+
+在 Linux 上准备 Node 24、Guile 3 和 harness 所需依赖、Bubblewrap，以及由**测试环境提供的
+Chromium Headless Shell**。按 harness 验收套件的目录结构，把相关源码仓库放在本仓库旁边。
+
+浏览器可执行文件必须显式注入，不能回退到宿主机：
+
+```sh
+EUTOPIA_BROWSER=/opt/test-browsers/chromium-headless-shell make browser-check
+```
+
+runner 可以把 `EUTOPIA_BROWSER` 指向一个 wrapper，由它提供固定浏览器的动态库及其他隔离环境变量。
+wrapper 和浏览器二进制属于 runner 镜像或测试缓存，不从宿主桌面安装，也不由项目猜测。若需保留截图，
+请将 `BROWSER_ARTIFACTS` 指向新目录。
+
+测试会构建界面，启动仅监听本机的适配器和独立的 harness，并使用新的浏览器配置目录。
+只有模型使用脚本。模型只请求终端执行固定命令，不会把用户输入作为命令执行。
+测试展开调用，逐一核对调用与结果，再比较刷新前后的对话。缺少依赖时，这个独立的
+集成测试目标会失败；单独运行 `make check` 不能证明浏览器中的行为正确。
+
+浏览器目标还会覆盖多客户端边界：独立会话、两个标签页连接同一会话、观察者取消被拒绝、
+历史回包延迟、审批期间收件人断开、同时回答，以及网络中断后的恢复。排查某一个场景时，
+测试还会从一个完成两轮的对话创建分支，核对原会话与分支历史，再通过可编辑的替代输入
+回退第二条用户消息。
+可运行 `node test/browser/turn.mjs <scenario>`；场景名为 `shared-answer`、`shared-cancel`、
+`slow-attach`、`disconnect`、`recipient-disconnect`、`answer-race`、`network-recovery`、
+`fork-and-rewind`、`attachment-round-trip` 和 `attachment-cancel`。
+这些都是页面的真实交互，不是由驱动器直接发送 HTTP 业务请求。
+
+附件场景通过浏览器选择文件，按协议片大小分片上传，把引用随消息发送，再刷新会话并下载同一份
+字节。`attachment-cancel` 场景在后续分片期间取消上传，并检查暂存内容已清理，不留下不完整上传。
 
 ## 技术栈
 

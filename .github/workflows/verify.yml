@@ -32,5 +32,11 @@ jobs:
             container: ""
     steps:
       - uses: actions/checkout@v4
+      - name: Checkout the pinned public Guix package channel
+        uses: actions/checkout@v4
+        with:
+          repository: Astra-Lab-Group/astra-guix
+          ref: 9cd9fa32825ae4787bc5a6ad99d2e0f59d1459d3
+          path: astra-guix
       - name: Bilingual documents and contracts
-        run: guix shell -D -f guix.scm -- make docs
+        run: guix shell -L astra-guix -D -f guix.scm -- make docs

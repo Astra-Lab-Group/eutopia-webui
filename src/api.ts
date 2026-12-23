@@ -2,6 +2,8 @@
 // speaks the protocol; the browser names a route, never a JSON-RPC frame and never a harness
 // address (docs/reference/webui.md §The interface talks to the interface server only).
 
+import { tabHeaders } from "./stream.ts";
+
 export interface SessionSummary {
   id: string;
   state?: string;
@@ -23,6 +25,13 @@ export interface Page {
   reset?: boolean;
 }
 
+export interface AttachmentReference {
+  id: string;
+  mediaType?: string;
+  bytes?: number;
+  digest?: string;
+}
+
 export interface Update {
   seq: number;
   kind: string;
@@ -30,18 +39,21 @@ export interface Update {
 }
 
 /** One protocol method, through the server: POST /api/rpc { method, params }. */
-export async function rpc<T>(method: string, params: unknown = {}): Promise<T> {
+export async function rpc<T>(method: string, params: unknown = {}, options: { signal?: AbortSignal } = {}): Promise<T> {
   const r = await fetch("/api/rpc", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { ...await tabHeaders(), "Content-Type": "application/json" },
     body: JSON.stringify({ method, params }),
+    signal: options.signal,
   });
   if (!r.ok) throw new Error(`rpc ${method}: ${r.status}`);
-  return (await r.json()) as T;
+  const body = await r.json();
+  if (body?.error) throw new Error(body.error.message ?? body.error.code ?? method);
+  return body as T;
 }
 
 export async function listSessions(): Promise<SessionSummary[]> {
-  const r = await fetch("/api/sessions");
+  const r = await fetch("/api/sessions", { headers: await tabHeaders() });
   if (!r.ok) throw new Error(`sessions: ${r.status}`);
   const body = (await r.json()) as unknown;
   // protocol.md §Session list: the reply is { items, cursor, has_more }. A backend that
@@ -78,8 +90,8 @@ export function history(session: string, cursor: string | null = null): Promise<
   return rpc<Page>("session-history", cursor ? { session, cursor } : { session });
 }
 
-export function prompt(session: string, text: string, mode?: string): Promise<unknown> {
-  return rpc("session-prompt", mode ? { session, text, mode } : { session, text });
+export function prompt(session: string, text: string, mode?: string, attachments: AttachmentReference[] = []): Promise<unknown> {
+  return rpc("session-prompt", { session, text, ...(mode ? { mode } : {}), ...(attachments.length ? { attachments } : {}) });
 }
 
 export function cancel(session: string): Promise<unknown> {
@@ -95,6 +107,70 @@ export function fork(session: string, at: string): Promise<unknown> {
 
 export function rewind(session: string, at: string, text: string): Promise<unknown> {
   return rpc("session-rewind", { session, at, text });
+}
+
+function base64(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function bytesFromBase64(value: string): Uint8Array {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function attachmentReference(value: unknown): AttachmentReference {
+  const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  return {
+    id: String(v.id ?? ""),
+    mediaType: v.mediaType === undefined ? undefined : String(v.mediaType),
+    bytes: v.bytes === undefined ? undefined : Number(v.bytes),
+    digest: v.digest === undefined ? undefined : String(v.digest),
+  };
+}
+
+export async function uploadAttachment(
+  file: File,
+  onProgress?: (uploaded: number, total: number) => void,
+  signal?: AbortSignal,
+): Promise<AttachmentReference> {
+  const opened = await rpc<{ uploadId?: string; chunkSize?: number }>("attachment-open", {
+    mediaType: file.type || "text/plain",
+    bytes: file.size,
+  }, { signal });
+  const uploadId = String(opened.uploadId ?? "");
+  const chunkSize = Math.max(1, Number(opened.chunkSize ?? 1048576));
+  if (!uploadId) throw new Error("attachment-open returned no upload id");
+  try {
+    let uploaded = 0;
+    for (let offset = 0, index = 0; offset < file.size; offset += chunkSize, index += 1) {
+      const bytes = new Uint8Array(await file.slice(offset, Math.min(offset + chunkSize, file.size)).arrayBuffer());
+      await rpc("attachment-chunk", { uploadId, index, data: base64(bytes) }, { signal });
+      uploaded += bytes.length;
+      onProgress?.(uploaded, file.size);
+    }
+    const committed = await rpc<unknown>("attachment-commit", { uploadId }, { signal });
+    const reference = attachmentReference(committed);
+    if (!reference.id) throw new Error("attachment-commit returned no reference");
+    onProgress?.(file.size, file.size);
+    return reference;
+  } catch (error) {
+    await rpc("attachment-abort", { uploadId }).catch(() => undefined);
+    throw error;
+  }
+}
+
+export async function downloadAttachment(reference: AttachmentReference): Promise<Blob> {
+  const reply = await rpc<{ data?: string }>("attachment-get", { id: reference.id });
+  const bytes = bytesFromBase64(String(reply.data ?? ""));
+  const buffer = new ArrayBuffer(bytes.length);
+  new Uint8Array(buffer).set(bytes);
+  return new Blob([buffer], {
+    type: reference.mediaType || "application/octet-stream",
+  });
 }
 
 export function answer(session: string, id: string, value: string): Promise<unknown> {
@@ -126,7 +202,7 @@ export function selectModel(
 export async function seen(session: string, cursor: string | null): Promise<void> {
   await fetch("/api/seen", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { ...await tabHeaders(), "Content-Type": "application/json" },
     body: JSON.stringify({ session, cursor }),
   });
 }

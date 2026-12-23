@@ -2,11 +2,12 @@
 // the requests the harness sent (approval, question). It displays what the server pushed and
 // sends back what the user chose — nothing more (docs/reference/webui.md).
 
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   attach,
   answer,
   cancel,
+  downloadAttachment,
   fork,
   history,
   listSessions,
@@ -15,6 +16,8 @@ import {
   prompt,
   rewind,
   selectModel,
+  uploadAttachment,
+  type AttachmentReference,
   type ModelEntry,
   type Page,
   type SessionSummary,
@@ -48,6 +51,8 @@ function ItemView({
   onFork?: (at: string) => void;
   onRewind?: (at: string, text: string) => void;
 }) {
+  const [rewinding, setRewinding] = useState(false);
+  const [replacement, setReplacement] = useState(item.kind === "message" ? item.text : "");
   if (item.kind === "message") {
     const user = item.role === "user";
     const at = item.messageId;
@@ -59,6 +64,25 @@ function ItemView({
         style={{ whiteSpace: "pre-wrap" }}
       >
         {item.text}
+        {item.attachments?.map((reference) => (
+          <button
+            type="button"
+            key={reference.id}
+            data-action="download-attachment"
+            data-attachment-id={reference.id}
+            className="u-btn-secondary"
+            onClick={() => void downloadAttachment(reference).then((blob) => {
+              const link = document.createElement("a");
+              const href = URL.createObjectURL(blob);
+              link.href = href;
+              link.download = reference.id;
+              link.click();
+              URL.revokeObjectURL(href);
+            })}
+          >
+            Download attachment ({reference.mediaType ?? "file"}, {reference.bytes ?? 0} bytes)
+          </button>
+        ))}
         {user && at && (
           <div style={{ display: "flex", gap: "var(--space-sm)", marginTop: "var(--space-sm)" }}>
             <button
@@ -70,15 +94,45 @@ function ItemView({
             >
               Branch here
             </button>
-            <button
-              type="button"
-              data-action="rewind"
-              data-at={at}
-              className="u-btn-secondary"
-              onClick={() => onRewind?.(at, item.text)}
-            >
-              Start again here
-            </button>
+            {!rewinding ? (
+              <button
+                type="button"
+                data-action="rewind"
+                data-at={at}
+                className="u-btn-secondary"
+                onClick={() => {
+                  setReplacement(item.text);
+                  setRewinding(true);
+                }}
+              >
+                Start again here
+              </button>
+            ) : (
+              <>
+                <input
+                  data-action="rewind-input"
+                  aria-label="Replacement message"
+                  value={replacement}
+                  onChange={(event) => setReplacement(event.target.value)}
+                  className="u-composer-input"
+                />
+                <button
+                  type="button"
+                  data-action="rewind-confirm"
+                  className="u-btn-primary"
+                  disabled={!replacement.trim()}
+                  onClick={() => {
+                    setRewinding(false);
+                    onRewind?.(at, replacement);
+                  }}
+                >
+                  Rewind
+                </button>
+                <button type="button" className="u-btn-secondary" onClick={() => setRewinding(false)}>
+                  Keep
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -169,6 +223,9 @@ export function App() {
   const [active, setActive] = useState<string | null>(null);
   const [requests, setRequests] = useState<RequestMessage[]>([]);
   const [draft, setDraft] = useState("");
+  const [attachments, setAttachments] = useState<AttachmentReference[]>([]);
+  const [uploadProgress, setUploadProgress] = useState<{ name: string; uploaded: number; total: number } | null>(null);
+  const uploadController = useRef<AbortController | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [modelList, setModelList] = useState<ModelEntry[]>([]);
   const [model, setModel] = useState<string>("");
@@ -184,14 +241,69 @@ export function App() {
       .catch(() => setModelList([]));
   }, []);
 
+  const subscription = useRef<(() => void) | null>(null);
+  useEffect(() => () => {
+    subscription.current?.();
+    subscription.current = null;
+  }, []);
+
   const select = useCallback(async (id: string) => {
-    setActive(id);
+    subscription.current?.();
+    setActive(null);
+    setError(null);
     setRequests([]);
     setPaged({ conversation: [], cursor: null, hasMore: false });
+    // The host attaches before replying. Keep the same listener across the
+    // snapshot boundary; requests and settlements have no history seq.
+    let pending: StreamEvent[] | null = [];
+    let boundary = 0;
+    let reattaching = false;
+    const apply = (ev: StreamEvent) => {
+      if (ev.type === "ready") {
+        return;
+      } else if (ev.type === "update") {
+        if (ev.update.seq <= boundary) return;
+        if (ev.update.kind === "done") setRequests([]);
+        setPaged((p) => ({ ...p, conversation: fold(p.conversation, [ev.update]).conversation }));
+      } else if (ev.type === "settled") {
+        setRequests(r => r.filter(x => x.id !== ev.id));
+      } else {
+        setRequests((r) => [...r, ev.request]);
+      }
+    };
+    const off = subscribe(id, ev => {
+      if (ev.type === "ready" && pending === null && !reattaching) {
+        reattaching = true;
+        pending = [];
+        void attach(id)
+          .then((page: Page) => {
+            if (subscription.current !== off) return;
+            boundary = Number(page.seq ?? 0);
+            setPaged(firstPage(page));
+            pending?.forEach(apply);
+            pending = null;
+          })
+          .catch((e: unknown) => {
+            if (subscription.current === off) setError(String(e));
+            pending = null;
+          })
+          .finally(() => { reattaching = false; });
+      } else if (pending) pending.push(ev);
+      else apply(ev);
+    });
+    subscription.current = off;
     try {
       const page: Page = await attach(id);
+      if (subscription.current !== off) return;
+      boundary = Number(page.seq ?? 0);
       setPaged(firstPage(page));
+      pending.forEach(apply);
+      pending = null;
+      setActive(id);
     } catch (e: unknown) {
+      if (subscription.current !== off) return;
+      off();
+      subscription.current = null;
       setError(String(e));
     }
   }, []);
@@ -200,10 +312,13 @@ export function App() {
   // ends it (docs/reference/webui.md §A long conversation is paged).
   const loadOlder = useCallback(async () => {
     if (!active || !wantsMore(paged)) return;
+    const owner = subscription.current;
     try {
       const page: Page = await history(active, paged.cursor);
+      if (subscription.current !== owner) return;
       setPaged((p) => olderPage(p, page));
     } catch (e: unknown) {
+      if (subscription.current !== owner) return;
       setError(String(e));
     }
   }, [active, paged]);
@@ -249,56 +364,76 @@ export function App() {
         const reply = await rewind(active, at, text);
         const next = idOf(reply);
         if (next) {
-          setPaged({ conversation: [], cursor: null, hasMore: false });
-          setActive(next);
-          const page: Page = await attach(next);
-          setPaged(firstPage(page));
+          await select(next);
           listSessions().then(setSessions).catch(() => {});
         }
       } catch (e: unknown) {
         setError(String(e));
       }
     },
-    [active],
+    [active, select],
   );
 
-  useEffect(() => {
-    if (!active) return;
-    const off = subscribe(active, (ev: StreamEvent) => {
-      if (ev.type === "update") {
-        setPaged((p) => ({ ...p, conversation: fold(p.conversation, [ev.update]).conversation }));
-      } else {
-        setRequests((r) => [...r, ev.request]);
-      }
-    });
-    return off;
-  }, [active]);
-
   const send = useCallback(async () => {
-    if (!active || !draft.trim()) return;
+    if (!active || (!draft.trim() && attachments.length === 0) || uploadProgress) return;
     const text = draft;
+    const sentAttachments = attachments;
     setDraft("");
     try {
-      await prompt(active, text);
+      await prompt(active, text, undefined, sentAttachments);
+      setAttachments((current) => current.filter((item) => !sentAttachments.some((sent) => sent.id === item.id)));
     } catch (e: unknown) {
       setError(String(e));
     }
-  }, [active, draft]);
+  }, [active, attachments, draft, uploadProgress]);
+
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [narrowViewport, setNarrowViewport] = useState(() => window.matchMedia("(max-width: 767px)").matches);
+  useEffect(() => {
+    const viewport = window.matchMedia("(max-width: 767px)");
+    const sync = () => {
+      setNarrowViewport(viewport.matches);
+      if (!viewport.matches) setSidebarOpen(false);
+    };
+    viewport.addEventListener("change", sync);
+    return () => viewport.removeEventListener("change", sync);
+  }, []);
+  // The conversation's message stream is the primary surface. On a phone-width viewport
+  // navigation is deliberately not competing for the permanent grid track.
+  const layoutClass = narrowViewport ? "u-shell u-shell-compact" : "u-shell";
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "16rem 1fr", height: "100vh", fontFamily: "var(--font-body)" }}>
+    <div
+      className={layoutClass}
+      data-viewport={narrowViewport ? "compact" : "regular"}
+      data-navigation-open={sidebarOpen ? "true" : "false"}
+    >
+      {narrowViewport && (
+        <header className="u-topbar">
+          <button
+            data-action="open-sidebar"
+            className="u-btn-secondary"
+            aria-label="Open navigation"
+            aria-expanded={sidebarOpen}
+            onClick={() => setSidebarOpen(true)}
+          >
+            Menu
+          </button>
+          <strong className="u-topbar-title">Eutopia</strong>
+        </header>
+      )}
       {/* the sidebar: the title and the new-session action on top, the session list
           under them, the settings entry at the foot - where a navigation rail keeps its
           chrome, the list in the middle */}
-      <aside
-        style={{
-          borderRight: "1px solid var(--color-border)",
-          padding: "var(--space-md)",
-          display: "flex",
-          flexDirection: "column",
-          minHeight: 0,
-        }}
-      >
+        {/* Sidebar: title and new session at the top, sessions in the middle, extensions
+            and settings at the foot. On a narrow viewport it is an overlay above the
+            conversation, with an opaque surface and hairline; no blur or shadow. */}
+        <aside
+          data-navigation="sidebar"
+          data-open={sidebarOpen ? "true" : "false"}
+          aria-hidden={!sidebarOpen && narrowViewport}
+          className="u-sidebar"
+        >
         <h1 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>Eutopia</h1>
         <button
           data-action="new-session"
@@ -335,9 +470,26 @@ export function App() {
           style={{ marginTop: "var(--space-md)" }}
         >
           Settings
-        </button>
-      </aside>
-      <main style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+          </button>
+          {sidebarOpen && (
+            <button
+              data-action="close-sidebar"
+              className="u-nav-item"
+              onClick={() => setSidebarOpen(false)}
+            >
+              Close
+            </button>
+          )}
+        </aside>
+        {narrowViewport && sidebarOpen && (
+          <button
+            data-action="close-sidebar"
+            className="u-sidebar-scrim"
+            aria-label="Close navigation"
+            onClick={() => setSidebarOpen(false)}
+          />
+        )}
+        <main className="u-workspace">
         {/* the `main` page: the settings page is a contribution (key `settings`); the
             conversation is the interface's own key and drawn below */}
         <KeyedSlotView slot="main" slotKey={view} data={{ view, sessions, active, requests, models: modelList }} />
@@ -356,7 +508,7 @@ export function App() {
               Load earlier
             </button>
           )}
-          {error && <div style={{ color: "var(--color-error)" }}>{error}</div>}
+          {error && <div role="alert" style={{ color: "var(--color-error)" }}>{error}</div>}
           {paged.conversation.map((item, i) => (
             <Fragment key={`${item.kind}-${item.seq}-${i}`}>
               <ItemView
@@ -431,9 +583,64 @@ export function App() {
             className="u-composer-input"
             style={{ flex: 1 }}
           />
+          <label className="u-btn-secondary" data-action="choose-attachment">
+            Attach file
+            <input
+              data-action="attachment-input"
+              type="file"
+              multiple
+              disabled={uploadProgress !== null}
+              style={{ display: "none" }}
+              onChange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = "";
+                if (!files.length) return;
+                const controller = new AbortController();
+                uploadController.current = controller;
+                void (async () => {
+                  try {
+                    for (const file of files) {
+                      if (file.size === 0) throw new Error(`${file.name}: empty files cannot be uploaded`);
+                      setUploadProgress({ name: file.name, uploaded: 0, total: file.size });
+                      const reference = await uploadAttachment(file, (uploaded, total) => {
+                        setUploadProgress({ name: file.name, uploaded, total });
+                      }, controller.signal);
+                      setAttachments((current) => [...current, reference]);
+                      setUploadProgress(null);
+                    }
+                  } catch (e: unknown) {
+                    if (!(e instanceof DOMException && e.name === "AbortError")) setError(String(e));
+                    setUploadProgress(null);
+                  } finally {
+                    if (uploadController.current === controller) uploadController.current = null;
+                  }
+                })();
+              }}
+            />
+          </label>
+          {uploadProgress && (
+            <div data-action="attachment-progress" role="status">
+              {uploadProgress.name}: {uploadProgress.uploaded}/{uploadProgress.total}
+              <button type="button" className="u-btn-secondary" onClick={() => uploadController.current?.abort()}>
+                Cancel upload
+              </button>
+            </div>
+          )}
+          {attachments.map((reference) => (
+            <button
+              type="button"
+              className="u-btn-secondary"
+              data-action="remove-attachment"
+              data-attachment-id={reference.id}
+              key={reference.id}
+              onClick={() => setAttachments((current) => current.filter((item) => item.id !== reference.id))}
+            >
+              {reference.mediaType ?? "file"} · {reference.bytes ?? 0} bytes ×
+            </button>
+          ))}
           <button type="submit" className="u-btn-primary">Send</button>
           {active && (
-            <button type="button" className="u-btn-secondary" onClick={() => void cancel(active)}>
+            <button type="button" className="u-btn-secondary" onClick={() => void cancel(active).catch(e => setError(String(e)))}>
               Cancel
             </button>
           )}
