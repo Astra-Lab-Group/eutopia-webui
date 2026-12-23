@@ -98,6 +98,11 @@ export function cancel(session: string): Promise<unknown> {
   return rpc("session-cancel", { session });
 }
 
+/** Close a session: the record stays on disk (protocol.md §Session: Close). */
+export function closeSession(session: string): Promise<unknown> {
+  return rpc("session-close", { session });
+}
+
 // protocol.md §Session: a fork branches at a completed turn and is a new session; a rewind
 // forks there and keeps the branch as the current session (the tab stays, the identifier
 // behind it changes). `at` is the entry id of the user input being acted on.

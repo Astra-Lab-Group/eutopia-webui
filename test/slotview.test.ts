@@ -73,15 +73,14 @@ test("a keyed slot draws only the contribution whose key is asked for", () => {
 });
 
 // Every place the surface declares is rendered somewhere: a declared slot with no render
-// site is a place that exists and can be contributed to, and that nobody can see.
+// site is a place that exists and can be contributed to, and that nobody can see. The check
+// is exact — a render site is a `slot="<name>"` prop — so one page cannot stand in for
+// another by coincidence of a shared expression.
 test("every slot the surface declares has a render site in the source", () => {
   // `declareSurface` is called at module load in App.tsx; the declarations are in slots.ts.
   const declared = [...srcText.matchAll(/declareSlot\("([^"]+)"/g)].map((m) => m[1]);
   assert.ok(declared.length > 0);
   for (const name of declared) {
-    assert.ok(
-      srcText.includes(`slot="${name}"`) || srcText.includes(`slotKey={view}`),
-      `declared slot ${name} has no render site`,
-    );
+    assert.ok(srcText.includes(`slot="${name}"`), `declared slot ${name} has no render site`);
   }
 });

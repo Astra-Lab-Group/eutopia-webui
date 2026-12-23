@@ -1,73 +1,124 @@
 // The settings surface: the deployment's configuration, one section per component
 // (docs/reference/webui.md §Settings show the deployment's configuration).
 //
-// The surface keeps no copy of the values: it shows what config/describe answered last, and
-// a change is a config/set call whose answer is shown again. A credential is shown as set
-// or unset and is never pre-filled.
+// Edits are staged as drafts and written on one Save per section: a save sends every
+// changed field through config/set, then re-reads config/describe and shows the answer. A
+// save the harness did not accept keeps the drafts; leaving the section discards them.
+// A credential is shown as set or unset and is never pre-filled.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { configDescribe, configSet } from "./api";
-import { describeConfig, isCredentialField, type ConfigField, type DescribedComponent } from "./config";
+import { describeConfig, isCredentialField, type ConfigSection, type DescribedComponent } from "./config";
+import { draftState, planDrafts, seedDrafts, type Drafts } from "./drafts";
 import { SlotView } from "./slotview";
 
-function FieldRow({
-  component,
-  field,
-  onChanged,
-}: {
-  component: string;
-  field: ConfigField;
-  onChanged: () => void;
-}) {
-  // Never pre-fill a credential: the value the describe answered is a presence, not a value.
-  const [draft, setDraft] = useState<string>(
-    field.present === undefined ? String(field.value ?? "") : "",
-  );
+function SectionForm({ section, onChanged }: { section: ConfigSection; onChanged: () => void }) {
+  const [drafts, setDrafts] = useState<Drafts>(() => seedDrafts(section.fields));
   const [saving, setSaving] = useState(false);
-  const [failure, setFailure] = useState("");
-  const credential = isCredentialField(field.key);
+  const [failed, setFailed] = useState(false);
+  const [refused, setRefused] = useState<Record<string, string>>({});
+
+  // The describe answer is the source of truth: when it changes, re-seed the drafts.
+  // Leaving the section drops every draft (the page is the unit of a save).
+  const signature = JSON.stringify(section.fields);
+  useEffect(() => {
+    setDrafts(seedDrafts(section.fields));
+  }, [section.id, signature]);
+
+  const plan = useMemo(() => planDrafts(section.fields, drafts), [section.fields, drafts]);
 
   const save = useCallback(async () => {
+    if (saving || !plan.dirty || plan.invalid) return;
     setSaving(true);
-    setFailure("");
+    setFailed(false);
+    const refusedNow: Record<string, string> = {};
     try {
-      await configSet(component, field.key, draft);
+      for (const write of plan.writes) {
+        try {
+          await configSet(section.id, write.key, write.value);
+        } catch (e: unknown) {
+          refusedNow[write.key] = String(e);
+        }
+      }
+      setRefused(refusedNow);
+      if (Object.keys(refusedNow).length > 0) {
+        // A save the harness did not accept keeps every draft.
+        setFailed(true);
+        return;
+      }
       onChanged();
-    } catch (error) {
-      setFailure(String(error));
     } finally {
       setSaving(false);
-      if (credential) setDraft("");
     }
-  }, [component, field.key, draft, credential, onChanged]);
+  }, [plan, saving, section.id, onChanged]);
+
+  const blocked = !plan.dirty || plan.invalid || saving;
 
   return (
-    <li data-field={field.key} style={{ display: "flex", gap: "var(--space-sm)", padding: "var(--space-sm) 0" }}>
-      <label style={{ minWidth: "10rem", color: "var(--color-text-muted)" }}>{field.key}</label>
-      {credential ? (
-        <input
-          type="password"
-          autoComplete="off"
-          value={draft}
-          placeholder={field.present ? "set — type to replace" : "unset"}
-          onChange={(e) => setDraft(e.target.value)}
-          className="u-composer-input"
-          style={{ flex: 1 }}
-        />
-      ) : (
-        <input value={draft} onChange={(e) => setDraft(e.target.value)} className="u-composer-input" style={{ flex: 1 }} />
-      )}
-      <button type="button" className="u-btn-secondary" disabled={saving || draft === ""} onClick={() => void save()}>
-        {saving ? "Saving…" : "Save"}
-      </button>
-      {failure && <span role="alert" style={{ color: "var(--color-error)" }}>{failure}</span>}
-    </li>
+    <section data-component={section.id} style={{ margin: "var(--space-lg) 0" }}>
+      <h3 style={{ fontSize: "var(--font-size-body)", fontWeight: 500, margin: 0 }}>{section.id}</h3>
+      <ul style={{ listStyle: "none", padding: 0, margin: "var(--space-sm) 0" }}>
+        {section.fields.map((f) => {
+          const state = draftState(f, drafts.get(f.key));
+          const credential = isCredentialField(f.key);
+          return (
+            <li
+              key={f.key}
+              data-field={f.key}
+              style={{ display: "flex", gap: "var(--space-sm)", padding: "var(--space-sm) 0" }}
+            >
+              <label style={{ minWidth: "10rem", color: "var(--color-text-muted)" }}>{f.key}</label>
+              {credential ? (
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={state.text}
+                  placeholder={state.present ? "set — type to replace" : "unset"}
+                  onChange={(e) => setDrafts((d) => new Map(d).set(f.key, e.target.value))}
+                  className="u-composer-input"
+                  style={{ flex: 1 }}
+                />
+              ) : (
+                <input
+                  value={state.text}
+                  onChange={(e) => setDrafts((d) => new Map(d).set(f.key, e.target.value))}
+                  className="u-composer-input"
+                  style={{ flex: 1 }}
+                />
+              )}
+              {refused[f.key] && (
+                <span role="alert" style={{ color: "var(--color-error)" }}>
+                  {refused[f.key]}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <div style={{ display: "flex", gap: "var(--space-sm)", alignItems: "center" }}>
+        <button
+          type="button"
+          data-action="settings-save"
+          className="u-btn-primary"
+          disabled={blocked}
+          onClick={() => void save()}
+        >
+          {saving ? "Saving…" : "Save"}
+        </button>
+        {failed && (
+          <span role="status" style={{ color: "var(--color-error)" }}>
+            Not accepted — your changes are kept.
+          </span>
+        )}
+      </div>
+    </section>
   );
 }
 
 export function SettingsView() {
   const [described, setDescribed] = useState<DescribedComponent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [active, setActive] = useState<string>("");
 
   const load = useCallback(async () => {
     try {
@@ -86,6 +137,11 @@ export function SettingsView() {
   }, [load]);
 
   const sections = describeConfig(described);
+  useEffect(() => {
+    if (sections.length > 0 && !sections.some((s) => s.id === active)) setActive(sections[0].id);
+  }, [sections, active]);
+
+  const shown = sections.find((s) => s.id === active);
 
   return (
     <div data-page="settings" style={{ padding: "var(--space-lg)", overflow: "auto" }}>
@@ -96,16 +152,23 @@ export function SettingsView() {
       {sections.length === 0 && !error && (
         <div style={{ color: "var(--color-text-muted)" }}>No deployment configuration to show.</div>
       )}
-      {sections.map((section) => (
-        <section key={section.id} data-component={section.id} style={{ margin: "var(--space-lg) 0" }}>
-          <h3 style={{ fontSize: "var(--font-size-body)", fontWeight: 500, margin: 0 }}>{section.id}</h3>
-          <ul style={{ listStyle: "none", padding: 0, margin: "var(--space-sm) 0" }}>
-            {section.fields.map((f) => (
-              <FieldRow key={f.key} component={section.id} field={f} onChanged={() => void load()} />
-            ))}
-          </ul>
-        </section>
-      ))}
+      {sections.length > 0 && (
+        <nav data-slot="settings.nav" style={{ display: "flex", gap: "var(--space-sm)", margin: "var(--space-md) 0" }}>
+          {sections.map((section) => (
+            <button
+              key={section.id}
+              type="button"
+              data-action="settings-section"
+              data-section={section.id}
+              className={section.id === active ? "u-btn-primary" : "u-btn-secondary"}
+              onClick={() => setActive(section.id)}
+            >
+              {section.id}
+            </button>
+          ))}
+        </nav>
+      )}
+      {shown && <SectionForm key={shown.id} section={shown} onChanged={() => void load()} />}
     </div>
   );
 }

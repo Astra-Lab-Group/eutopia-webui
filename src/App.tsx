@@ -1,13 +1,13 @@
-// The interface's shell: a sidebar of sessions, the conversation stream, the composer, and
-// the requests the harness sent (approval, question). It displays what the server pushed and
-// sends back what the user chose — nothing more (docs/reference/webui.md).
+// The interface's shell: a top bar, a left rail, the centre and an optional right rail.
+// It displays what the server pushed and sends back what the user chose — nothing more
+// (docs/reference/webui.md). The window's edges are slots (slots.md §The window around
+// the conversation): a feature contributes to the frame rather than being hard-coded in it.
 
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   attach,
-  answer,
   cancel,
-  downloadAttachment,
+  closeSession,
   fork,
   history,
   listSessions,
@@ -23,11 +23,14 @@ import {
   type SessionSummary,
 } from "./api";
 import { subscribe, type RequestMessage, type StreamEvent } from "./stream";
-import { fold, type Item } from "./conversation";
+import { fold } from "./conversation";
 import { firstPage, olderPage, wantsMore, type Paged } from "./paging";
-import { declareSurface } from "./slots";
+import { declareSurface, contributionsOf, type Contribution } from "./slots";
 import { SlotView, KeyedSlotView } from "./slotview";
 import { declareSurfaceContributions } from "./contributions";
+import { ConversationView, PendingRequests, TrajectoryView } from "./ConversationView";
+import { activeView, rememberView, showsViewBar, type ViewMemory } from "./views";
+import { dotState, groupSessions, sessionState, versionFacts } from "./surface";
 
 // The places this surface announces; a contribution fills one.
 declareSurface();
@@ -35,138 +38,30 @@ declareSurface();
 // fills one slot): the settings page is the `settings` key of `main`.
 declareSurfaceContributions();
 
-// One rendered item of the conversation. RESULT is the result item paired with this call, so a
-// `tool.call.toolview` contribution receives `(id name arguments result)`, which is the whole
-// of what slots.md says it is given. ON_FORK and ON_REWIND are what a user message offers:
-// protocol.md §Session says `at` is the entry id of the user input being acted on, and a
-// message's own `messageId` is that entry's id.
-function ItemView({
-  item,
-  result,
-  onFork,
-  onRewind,
-}: {
-  item: Item;
-  result?: Item;
-  onFork?: (at: string) => void;
-  onRewind?: (at: string, text: string) => void;
-}) {
-  const [rewinding, setRewinding] = useState(false);
-  const [replacement, setReplacement] = useState(item.kind === "message" ? item.text : "");
-  if (item.kind === "message") {
-    const user = item.role === "user";
-    const at = item.messageId;
-    return (
-      <div
-        data-kind="message"
-        data-role={item.role}
-        className={user ? "u-message-user" : "u-message-assistant"}
-        style={{ whiteSpace: "pre-wrap" }}
-      >
-        {item.text}
-        {item.attachments?.map((reference) => (
-          <button
-            type="button"
-            key={reference.id}
-            data-action="download-attachment"
-            data-attachment-id={reference.id}
-            className="u-btn-secondary"
-            onClick={() => void downloadAttachment(reference).then((blob) => {
-              const link = document.createElement("a");
-              const href = URL.createObjectURL(blob);
-              link.href = href;
-              link.download = reference.id;
-              link.click();
-              URL.revokeObjectURL(href);
-            })}
-          >
-            Download attachment ({reference.mediaType ?? "file"}, {reference.bytes ?? 0} bytes)
-          </button>
-        ))}
-        {user && at && (
-          <div style={{ display: "flex", gap: "var(--space-sm)", marginTop: "var(--space-sm)" }}>
-            <button
-              type="button"
-              data-action="fork"
-              data-at={at}
-              className="u-btn-secondary"
-              onClick={() => onFork?.(at)}
-            >
-              Branch here
-            </button>
-            {!rewinding ? (
-              <button
-                type="button"
-                data-action="rewind"
-                data-at={at}
-                className="u-btn-secondary"
-                onClick={() => {
-                  setReplacement(item.text);
-                  setRewinding(true);
-                }}
-              >
-                Start again here
-              </button>
-            ) : (
-              <>
-                <input
-                  data-action="rewind-input"
-                  aria-label="Replacement message"
-                  value={replacement}
-                  onChange={(event) => setReplacement(event.target.value)}
-                  className="u-composer-input"
-                />
-                <button
-                  type="button"
-                  data-action="rewind-confirm"
-                  className="u-btn-primary"
-                  disabled={!replacement.trim()}
-                  onClick={() => {
-                    setRewinding(false);
-                    onRewind?.(at, replacement);
-                  }}
-                >
-                  Rewind
-                </button>
-                <button type="button" className="u-btn-secondary" onClick={() => setRewinding(false)}>
-                  Keep
-                </button>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-    );
-  }
-  if (item.kind === "tool-call") {
-    // slots.md: a tool call with its result is the `tool.call.toolview` contribution's data
-    // `(id name arguments result)`. The shell shows the call and the place its view fills;
-    // the result arrives as its own item and is paired here by id.
-    return (
-      <div data-kind="tool-call" data-tool-id={item.id} className="u-tool-call">
-        <details>
-          <summary>{item.name}</summary>
-          <pre>{JSON.stringify(item.arguments, null, 2)}</pre>
-        </details>
-        <SlotView
-          slot="tool.call.toolview"
-          data={{ id: item.id, name: item.name, arguments: item.arguments, result }}
-        />
-      </div>
-    );
-  }
-  if (item.kind === "result") {
-    return (
-      <pre data-kind="result" data-status={item.status} data-tool-id={item.id} className="u-code-block">
-        {typeof item.content === "string" ? item.content : JSON.stringify(item.content)}
-      </pre>
-    );
-  }
-  return (
-    <div data-kind="done" style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-small)" }}>
-      {item.state}
-    </div>
-  );
+// The views a session has (slots.md §conversation.view is the session's view ring). The
+// conversation is one; a trajectory ledger is another, and the tab bar appears only while
+// two or more are available.
+const VIEWS = [
+  { key: "conversation", title: "Conversation" },
+  { key: "trajectory", title: "Trajectory" },
+];
+
+// The management entries the left rail's top group shows. A page may be declared before the
+// harness capability it manages exists; a page with nothing behind it says so.
+const MANAGEMENT = [
+  { key: "components", title: "Components" },
+  { key: "mcp", title: "MCP" },
+  { key: "skills", title: "Skills" },
+  { key: "schedules", title: "Scheduled jobs" },
+];
+
+// A session's own title when it has one; otherwise the identifier is still what a
+// person needs to tell one blank session from another. An empty row is not a row.
+function sessionLabel(title: unknown, id: string): string {
+  const t = typeof title === "string" ? title.trim() : "";
+  if (t) return t;
+  const tail = id.includes("_") ? id.slice(id.indexOf("_") + 1) : id;
+  return tail.slice(0, 8) || id;
 }
 
 // The identifier a fork or a rewind answered. protocol.md §Session: both answer
@@ -181,48 +76,14 @@ function idOf(reply: unknown): string {
   return "";
 }
 
-// A session's own title when it has one; otherwise the identifier is still what a
-// person needs to tell one blank session from another. An empty row is not a row.
-function sessionLabel(title: unknown, id: string): string {
-  const t = typeof title === "string" ? title.trim() : "";
-  if (t) return t;
-  const tail = id.includes("_") ? id.slice(id.indexOf("_") + 1) : id;
-  return tail.slice(0, 8) || id;
-}
-
-function RequestCard({
-  session,
-  request,
-  onAnswered,
-}: {
-  session: string;
-  request: RequestMessage;
-  onAnswered: () => void;
-}) {
-  const payload = (request.request ?? {}) as { consequence?: string; operation?: string; question?: string };
-  const isApproval = request.kind === "approval";
+// A page that has nothing behind it says so, rather than inventing state (PLAN 0.6.0: a
+// page skeleton never shows a number or a state the protocol did not give).
+function ManagementPage({ page }: { page: string }) {
+  const title = MANAGEMENT.find((m) => m.key === page)?.title ?? page;
   return (
-    <div
-      data-kind="request"
-      data-request-kind={request.kind}
-      className="u-approval-card"
-    >
-      <div style={{ fontWeight: 500 }}>{isApproval ? "Approval requested" : "Question"}</div>
-      <div style={{ margin: "var(--space-sm) 0" }}>{payload.consequence ?? payload.question ?? ""}</div>
-      {isApproval ? (
-        <div style={{ display: "flex", gap: "var(--space-sm)" }}>
-          <button className="u-approval-accept" onClick={() => void answer(session, request.id, "allow-once").then(onAnswered)}>Allow once</button>
-          <button className="u-btn-secondary" onClick={() => void answer(session, request.id, "allow-always").then(onAnswered)}>Always</button>
-          <button className="u-approval-refuse" onClick={() => void answer(session, request.id, "refuse").then(onAnswered)}>Refuse</button>
-        </div>
-      ) : (
-        <div style={{ display: "flex", gap: "var(--space-sm)" }}>
-          <button className="u-btn-secondary" onClick={() => void answer(session, request.id, "skipped").then(onAnswered)}>Skip</button>
-          <button className="u-btn-secondary" onClick={() => void answer(session, request.id, "cannot-answer").then(onAnswered)}>
-            Cannot answer
-          </button>
-        </div>
-      )}
+    <div data-page={page} style={{ padding: "var(--space-lg)", color: "var(--color-text-muted)" }}>
+      <h2 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0, color: "var(--color-text)" }}>{title}</h2>
+      <p>This surface is not wired to a harness capability yet.</p>
     </div>
   );
 }
@@ -239,7 +100,12 @@ export function App() {
   const [modelList, setModelList] = useState<ModelEntry[]>([]);
   const [model, setModel] = useState<string>("");
   const [paged, setPaged] = useState<Paged>({ conversation: [], cursor: null, hasMore: false });
-  const [view, setView] = useState<"conversation" | "settings">("conversation");
+  // Which page the centre shows: the conversation (`conversation`) or a management page.
+  const [page, setPage] = useState<string>("conversation");
+  // The session the displayed items were loaded for; a mismatch shows no transcript.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const views = useRef<ViewMemory>(new Map());
+  const [sessionView, setSessionView] = useState<Record<string, string>>({});
 
   useEffect(() => {
     listSessions()
@@ -259,6 +125,7 @@ export function App() {
   const select = useCallback(async (id: string) => {
     subscription.current?.();
     setActive(null);
+    setLoadedFor(null);
     setError(null);
     setRequests([]);
     setPaged({ conversation: [], cursor: null, hasMore: false });
@@ -309,6 +176,9 @@ export function App() {
       pending.forEach(apply);
       pending = null;
       setActive(id);
+      setLoadedFor(id);
+      // Choosing a session leaves a management page: the conversation comes forward.
+      setPage("conversation");
     } catch (e: unknown) {
       if (subscription.current !== off) return;
       off();
@@ -396,54 +266,127 @@ export function App() {
     }
   }, [active, attachments, draft, uploadProgress]);
 
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const closeTab = useCallback(async () => {
+    if (!active) return;
+    try {
+      await closeSession(active);
+      subscription.current?.();
+      subscription.current = null;
+      setActive(null);
+      setLoadedFor(null);
+      setPaged({ conversation: [], cursor: null, hasMore: false });
+      setRequests([]);
+      listSessions().then(setSessions).catch(() => {});
+    } catch (e: unknown) {
+      setError(String(e));
+    }
+  }, [active]);
+
   const [narrowViewport, setNarrowViewport] = useState(() => window.matchMedia("(max-width: 767px)").matches);
+  const [rightOpen, setRightOpen] = useState(false);
+  // A narrow viewport opens with the rail closed: it would cover the conversation.
+  const [leftOpen, setLeftOpen] = useState(() => !window.matchMedia("(max-width: 767px)").matches);
   useEffect(() => {
     const viewport = window.matchMedia("(max-width: 767px)");
     const sync = () => {
       setNarrowViewport(viewport.matches);
-      if (!viewport.matches) setSidebarOpen(false);
+      if (!viewport.matches) setLeftOpen(true);
     };
     viewport.addEventListener("change", sync);
     return () => viewport.removeEventListener("change", sync);
   }, []);
-  // The conversation's message stream is the primary surface. On a phone-width viewport
-  // navigation is deliberately not competing for the permanent grid track.
   const layoutClass = narrowViewport ? "u-shell u-shell-compact" : "u-shell";
+
+  // The default list carries the sessions that are not archived; an archived one is reached
+  // through the control below it (webui.md §Acting on a message).
+  const live = useMemo(
+    () => sessions.filter((s) => sessionState(s.state) !== "archived"),
+    [sessions],
+  );
+  const groups = useMemo(() => groupSessions(live as Array<SessionSummary & { project?: string }>), [live]);
+  const [showArchived, setShowArchived] = useState(false);
+  const archived = useMemo(
+    () => sessions.filter((s) => sessionState(s.state) === "archived"),
+    [sessions],
+  );
+  const currentView = activeView(VIEWS, active ? (sessionView[active] ?? views.current.get(active)) : undefined);
+  const chooseView = useCallback((key: string) => {
+    if (!active) return;
+    rememberView(views.current, active, key);
+    setSessionView((m) => ({ ...m, [active]: key }));
+  }, [active]);
+
+  // What is shown belongs to the session it was loaded for: a mismatch shows nothing.
+  const shownItems = active !== null && loadedFor === active ? paged.conversation : [];
+  const shownRequests = active !== null && loadedFor === active ? requests : [];
+  const pendingRequest = shownRequests.length > 0;
+  const sessionContext = { session: active, items: shownItems, requests: shownRequests };
+
+  const versions = versionFacts({});
+  const auxContributions = contributionsOf("topbar.aux");
 
   return (
     <div
       className={layoutClass}
       data-viewport={narrowViewport ? "compact" : "regular"}
-      data-navigation-open={sidebarOpen ? "true" : "false"}
+      data-navigation-open={leftOpen ? "true" : "false"}
+      data-right-open={rightOpen ? "true" : "false"}
     >
-      {narrowViewport && (
-        <header className="u-topbar">
-          <button
-            data-action="open-sidebar"
-            className="u-btn-secondary"
-            aria-label="Open navigation"
-            aria-expanded={sidebarOpen}
-            onClick={() => setSidebarOpen(true)}
-          >
-            Menu
-          </button>
-          <strong className="u-topbar-title">Eutopia</strong>
-        </header>
-      )}
-      {/* the sidebar: the title and the new-session action on top, the session list
-          under them, the settings entry at the foot - where a navigation rail keeps its
-          chrome, the list in the middle */}
-        {/* Sidebar: title and new session at the top, sessions in the middle, extensions
-            and settings at the foot. On a narrow viewport it is an overlay above the
-            conversation, with an opaque surface and hairline; no blur or shadow. */}
-        <aside
-          data-navigation="sidebar"
-          data-open={sidebarOpen ? "true" : "false"}
-          aria-hidden={!sidebarOpen && narrowViewport}
-          className="u-sidebar"
+      <header className="u-topbar">
+        <button
+          data-action="toggle-left"
+          className="u-btn-secondary"
+          aria-label={leftOpen ? "Hide navigation" : "Show navigation"}
+          aria-expanded={leftOpen}
+          onClick={() => setLeftOpen((v) => !v)}
         >
-        <h1 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>Eutopia</h1>
+          ☰
+        </button>
+        {/* the tab strip: the open sessions, occupying the centre's own width */}
+        <div className="u-tabstrip" role="tablist">
+          {active && (
+            <span className="u-tab" role="tab" aria-selected="true" data-session={active}>
+              {sessionLabel(sessions.find((s) => s.id === active)?.title, active)}
+              <button type="button" data-action="close-tab" aria-label="Close session" onClick={() => void closeTab()}>
+                ×
+              </button>
+            </span>
+          )}
+        </div>
+        <div className="u-topbar-aux" data-slot="topbar.aux">
+          <SlotView slot="topbar.aux" data={{ sessions, active, page, setPage, versions }} />
+          {auxContributions.length === 0 && (
+            <span className="u-version" data-version="webui" title="The WebUI build">
+              webui {versions.webui}
+            </span>
+          )}
+        </div>
+        <button
+          data-action="toggle-right"
+          className="u-btn-secondary"
+          aria-label={rightOpen ? "Hide right rail" : "Show right rail"}
+          aria-expanded={rightOpen}
+          onClick={() => setRightOpen((v) => !v)}
+        >
+          ◫
+        </button>
+      </header>
+      <aside data-navigation="sidebar" data-open={leftOpen ? "true" : "false"} aria-hidden={!leftOpen && narrowViewport} className="u-sidebar">
+        {/* the management entries: the top group of the left rail */}
+        <div className="u-rail-top" data-slot="sidebar.rail.top">
+          {MANAGEMENT.map((m) => (
+            <button
+              key={m.key}
+              data-action="open-page"
+              data-page={m.key}
+              className={page === m.key ? "u-nav-item u-nav-item-active" : "u-nav-item"}
+              onClick={() => setPage(m.key)}
+            >
+              {m.title}
+            </button>
+          ))}
+          <SlotView slot="sidebar.rail.top" data={{ sessions, active, page, setPage, select: (id: string) => void select(id) }} />
+        </div>
         <button
           data-action="new-session"
           className="u-btn-primary"
@@ -452,213 +395,302 @@ export function App() {
         >
           New session
         </button>
-        <ul className="u-session-list">
-          {sessions.map((s) => (
-            <li key={s.id} data-slot="sidebar.session">
-              <button
-                data-session={s.id}
-                onClick={() => void select(s.id)}
-                className={s.id === active ? "u-session-row u-session-row-active" : "u-session-row"}
-              >
-                {sessionLabel(s.title, s.id)}
-              </button>
-              {/* slots.md: one session summary is this slot's data, `(id state lastActivity title)` */}
-              <SlotView slot="sidebar.session" data={s} />
-            </li>
+        {/* the session list: the middle of the rail, grouped, with a state dot per row */}
+        <div className="u-session-list" role="list">
+          {groups.map((group) => (
+            <div key={group.key} data-group={group.key}>
+              <div className="u-group-title">{group.title}</div>
+              <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+                {group.sessions.map((s) => (
+                  <li key={s.id} data-slot="sidebar.session">
+                    <button
+                      data-session={s.id}
+                      onClick={() => void select(s.id)}
+                      className={s.id === active ? "u-session-row u-session-row-active" : "u-session-row"}
+                    >
+                      <span
+                        className="u-dot"
+                        data-dot={dotState(sessionState(s.state), pendingRequest && s.id === active)}
+                      />
+                      {sessionLabel(s.title, s.id)}
+                    </button>
+                    <SlotView slot="sidebar.session" data={s} />
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </div>
+        {/* an archived session is not lost: it leaves the default list and is reachable here
+            (webui.md §Acting on a message: the old session is archived, not deleted) */}
+        <button
+          data-action="toggle-archived"
+          className="u-btn-secondary"
+          aria-expanded={showArchived}
+          onClick={() => setShowArchived((v) => !v)}
+        >
+          {showArchived ? "Hide archived" : "Show archived"}
+        </button>
+        {showArchived && archived.length > 0 && (
+          <div data-group="archived">
+            <div className="u-group-title">Archived</div>
+            <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+              {archived.map((s) => (
+                <li key={s.id}>
+                  <button
+                    data-session={s.id}
+                    data-archived="true"
+                    onClick={() => void select(s.id)}
+                    className={s.id === active ? "u-session-row u-session-row-active" : "u-session-row"}
+                  >
+                    <span className="u-dot" data-dot="archived" />
+                    {sessionLabel(s.title, s.id)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {/* the sidebar's extension point: the surface's own context is the data */}
         <SlotView
           slot="sidebar.panellist"
-          data={{ sessions, active, view, select: (id: string) => void select(id), setView }}
+          data={{ sessions, active, page, select: (id: string) => void select(id), setPage }}
         />
-        <button
-          data-action="settings"
-          className={view === "settings" ? "u-nav-item u-nav-item-active" : "u-nav-item"}
-          onClick={() => setView("settings")}
-          style={{ marginTop: "var(--space-md)" }}
-        >
-          Settings
-          </button>
-          {sidebarOpen && (
-            <button
-              data-action="close-sidebar"
-              className="u-nav-item"
-              onClick={() => setSidebarOpen(false)}
-            >
-              Close
-            </button>
-          )}
-        </aside>
-        {narrowViewport && sidebarOpen && (
+        {/* the foot: settings and the connection facts */}
+        <div className="u-rail-bottom" data-slot="sidebar.rail.bottom">
           <button
-            data-action="close-sidebar"
-            className="u-sidebar-scrim"
-            aria-label="Close navigation"
-            onClick={() => setSidebarOpen(false)}
-          />
-        )}
-        <main className="u-workspace">
-        {/* the `main` page: the settings page is a contribution (key `settings`); the
-            conversation is the interface's own key and drawn below */}
-        <KeyedSlotView slot="main" slotKey={view} data={{ view, sessions, active, requests, models: modelList }} />
-        {view !== "settings" && (
-          <>
-        <div
-          data-kind="conversation"
-          style={{ flex: 1, overflow: "auto", padding: "var(--space-lg)", maxWidth: "var(--content-max-width)" }}
-          onScroll={(e) => {
-            // At the top: ask for the older page, if one exists.
-            if (e.currentTarget.scrollTop === 0 && wantsMore(paged)) void loadOlder();
-          }}
-        >
-          {paged.hasMore && (
-            <button data-action="load-older" className="u-btn-secondary" onClick={() => void loadOlder()}>
-              Load earlier
-            </button>
-          )}
-          {error && <div role="alert" style={{ color: "var(--color-error)" }}>{error}</div>}
-          {paged.conversation.map((item, i) => (
-            <Fragment key={`${item.kind}-${item.seq}-${i}`}>
-              <ItemView
-                item={item}
-                result={
-                  item.kind === "tool-call"
-                    ? paged.conversation.find((x) => x.kind === "result" && x.id === item.id)
-                    : undefined
-                }
-                onFork={(at) => void doFork(at)}
-                onRewind={(at, text) => void doRewind(at, text)}
-              />
-              {item.kind === "message" && <SlotView slot="conversation.message" data={item} />}
-              {item.kind === "tool-call" && <SlotView slot="conversation.toolcall" data={item} />}
-            </Fragment>
-          ))}
-          {requests.map((r) => (
-            <Fragment key={r.id}>
-              <RequestCard
-                session={active ?? ""}
-                request={r}
-                onAnswered={() => setRequests((rs) => rs.filter((x) => x.id !== r.id))}
-              />
-              <SlotView slot="conversation.request" data={r} />
-            </Fragment>
-          ))}
-        </div>
-        {modelList.length > 0 && (
-          <div
-            data-slot="models.selector"
-            style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", padding: "0 var(--space-md)" }}
+            data-action="settings"
+            className={page === "settings" ? "u-nav-item u-nav-item-active" : "u-nav-item"}
+            onClick={() => setPage("settings")}
           >
-            <label htmlFor="model-select" style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-small)" }}>
-              Model
-            </label>
-            <select
-              id="model-select"
-              className="u-composer-input"
-              value={model}
-              onChange={(e) => {
-                const id = e.target.value;
-                setModel(id);
-                const entry = modelList.find((m) => m.id === id);
-                if (active && entry) void selectModel(active, entry.provider ?? "", id);
-              }}
-            >
-              <option value="">deployment default</option>
-              {modelList.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label ?? m.id}
-                </option>
-              ))}
-            </select>
+            Settings
+          </button>
+          <SlotView slot="sidebar.rail.bottom" data={{ versions, active }} />
+          <div className="u-connection" data-connection="backend">
+            <span data-version="harness">harness {versions.harness ?? "unknown"}</span>
+            <span data-version="server">ui-server {versions.server ?? "unknown"}</span>
           </div>
-        )}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void send();
-          }}
-          style={{
-            display: "flex",
-            gap: "var(--space-sm)",
-            borderTop: "1px solid var(--color-border)",
-            padding: "var(--space-md)",
-          }}
-        >
-          <input
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Send a message"
-            className="u-composer-input"
-            style={{ flex: 1 }}
-          />
-          <label className="u-btn-secondary" data-action="choose-attachment">
-            Attach file
-            <input
-              data-action="attachment-input"
-              type="file"
-              multiple
-              disabled={uploadProgress !== null}
-              style={{ display: "none" }}
-              onChange={(event) => {
-                const files = Array.from(event.currentTarget.files ?? []);
-                event.currentTarget.value = "";
-                if (!files.length) return;
-                const controller = new AbortController();
-                uploadController.current = controller;
-                void (async () => {
-                  try {
-                    for (const file of files) {
-                      if (file.size === 0) throw new Error(`${file.name}: empty files cannot be uploaded`);
-                      setUploadProgress({ name: file.name, uploaded: 0, total: file.size });
-                      const reference = await uploadAttachment(file, (uploaded, total) => {
-                        setUploadProgress({ name: file.name, uploaded, total });
-                      }, controller.signal);
-                      setAttachments((current) => [...current, reference]);
-                      setUploadProgress(null);
-                    }
-                  } catch (e: unknown) {
-                    if (!(e instanceof DOMException && e.name === "AbortError")) setError(String(e));
-                    setUploadProgress(null);
-                  } finally {
-                    if (uploadController.current === controller) uploadController.current = null;
-                  }
-                })();
+        </div>
+      </aside>
+      {narrowViewport && leftOpen && (
+        <button
+          data-action="close-sidebar"
+          className="u-sidebar-scrim"
+          aria-label="Close navigation"
+          onClick={() => setLeftOpen(false)}
+        />
+      )}
+      <main className="u-workspace">
+        {/* the `main` page: the settings page is a contribution (key `settings`); a management
+            page is a key; the conversation is the interface's own key and drawn below */}
+        <KeyedSlotView slot="main" slotKey={page} data={{ view: page, sessions, active, requests, models: modelList }} />
+        {page === "conversation" && (
+          <>
+            {showsViewBar(VIEWS) && (
+              <nav className="u-viewbar" data-slot="conversation.view" role="tablist">
+                {VIEWS.map((v) => (
+                  <button
+                    key={v.key}
+                    role="tab"
+                    data-action="choose-view"
+                    data-view={v.key}
+                    aria-selected={currentView === v.key}
+                    className={currentView === v.key ? "u-nav-item u-nav-item-active" : "u-nav-item"}
+                    onClick={() => chooseView(v.key)}
+                  >
+                    {v.title}
+                  </button>
+                ))}
+              </nav>
+            )}
+            {/* the view the session is on: the conversation, or the trajectory ledger */}
+            {currentView === "trajectory" ? (
+              <TrajectoryView />
+            ) : (
+              <div
+                data-kind="conversation"
+                style={{ flex: 1, overflow: "auto", padding: "var(--space-lg)", maxWidth: "var(--content-max-width)" }}
+                onScroll={(e) => {
+                  // At the top: ask for the older page, if one exists.
+                  if (e.currentTarget.scrollTop === 0 && wantsMore(paged)) void loadOlder();
+                }}
+              >
+                {paged.hasMore && (
+                  <button data-action="load-older" className="u-btn-secondary" onClick={() => void loadOlder()}>
+                    Load earlier
+                  </button>
+                )}
+                {error && <div role="alert" style={{ color: "var(--color-error)" }}>{error}</div>}
+                <ConversationView
+                  data={{
+                    session: active,
+                    items: shownItems,
+                    requests: shownRequests,
+                    onAnswered: (id) => setRequests((rs) => rs.filter((x) => x.id !== id)),
+                    onFork: (at) => void doFork(at),
+                    onRewind: (at, text) => void doRewind(at, text),
+                  }}
+                />
+              </div>
+            )}
+            {/* above the composer: the session's active work (queued, jobs, subagents, todo, goal) */}
+            <div className="u-dock">
+              <SlotView slot="conversation.dock" data={sessionContext} />
+            </div>
+            {/* the pending requests stay anchored to the conversation's edge, so scrolling
+                away never hides the question the harness is waiting on */}
+            <PendingRequests
+              data={{
+                session: active,
+                items: shownItems,
+                requests: shownRequests,
+                onAnswered: (id) => setRequests((rs) => rs.filter((x) => x.id !== id)),
+                onFork: (at) => void doFork(at),
+                onRewind: (at, text) => void doRewind(at, text),
               }}
             />
-          </label>
-          {uploadProgress && (
-            <div data-action="attachment-progress" role="status">
-              {uploadProgress.name}: {uploadProgress.uploaded}/{uploadProgress.total}
-              <button type="button" className="u-btn-secondary" onClick={() => uploadController.current?.abort()}>
-                Cancel upload
-              </button>
-            </div>
-          )}
-          {attachments.map((reference) => (
-            <button
-              type="button"
-              className="u-btn-secondary"
-              data-action="remove-attachment"
-              data-attachment-id={reference.id}
-              key={reference.id}
-              onClick={() => setAttachments((current) => current.filter((item) => item.id !== reference.id))}
+            {/* what is happening in the input itself: the draft, its mode, and its queue */}
+            <SlotView slot="conversation.input.activity" data={{ ...sessionContext, mode: "prompt", draft }} />
+            <form
+              className="u-composer"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send();
+              }}
             >
-              {reference.mediaType ?? "file"} · {reference.bytes ?? 0} bytes ×
-            </button>
-          ))}
-          <button type="submit" className="u-btn-primary">Send</button>
-          {active && (
-            <button type="button" className="u-btn-secondary" onClick={() => void cancel(active).catch(e => setError(String(e)))}>
-              Cancel
-            </button>
-          )}
-        </form>
-        {/* the input's extension point: the draft and the mode, as slots.md names them */}
-        <SlotView slot="conversation.input" data={{ mode: "prompt", draft }} />
+              {/* the left of the composer: attachments */}
+              <label className="u-btn-secondary" data-action="choose-attachment">
+                Attach file
+                <input
+                  data-action="attachment-input"
+                  type="file"
+                  multiple
+                  disabled={uploadProgress !== null}
+                  style={{ display: "none" }}
+                  onChange={(event) => {
+                    const files = Array.from(event.currentTarget.files ?? []);
+                    event.currentTarget.value = "";
+                    if (!files.length) return;
+                    const controller = new AbortController();
+                    uploadController.current = controller;
+                    void (async () => {
+                      try {
+                        for (const file of files) {
+                          if (file.size === 0) throw new Error(`${file.name}: empty files cannot be uploaded`);
+                          setUploadProgress({ name: file.name, uploaded: 0, total: file.size });
+                          const reference = await uploadAttachment(file, (uploaded, total) => {
+                            setUploadProgress({ name: file.name, uploaded, total });
+                          }, controller.signal);
+                          setAttachments((current) => [...current, reference]);
+                          setUploadProgress(null);
+                        }
+                      } catch (e: unknown) {
+                        if (!(e instanceof DOMException && e.name === "AbortError")) setError(String(e));
+                        setUploadProgress(null);
+                      } finally {
+                        if (uploadController.current === controller) uploadController.current = null;
+                      }
+                    })();
+                  }}
+                />
+              </label>
+              {uploadProgress && (
+                <div data-action="attachment-progress" role="status">
+                  {uploadProgress.name}: {uploadProgress.uploaded}/{uploadProgress.total}
+                  <button type="button" className="u-btn-secondary" onClick={() => uploadController.current?.abort()}>
+                    Cancel upload
+                  </button>
+                </div>
+              )}
+              {attachments.map((reference) => (
+                <button
+                  type="button"
+                  className="u-btn-secondary"
+                  data-action="remove-attachment"
+                  data-attachment-id={reference.id}
+                  key={reference.id}
+                  onClick={() => setAttachments((current) => current.filter((item) => item.id !== reference.id))}
+                >
+                  {reference.mediaType ?? "file"} · {reference.bytes ?? 0} bytes ×
+                </button>
+              ))}
+              <input
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                placeholder="Send a message"
+                className="u-composer-input"
+                style={{ flex: 1 }}
+              />
+              {modelList.length > 0 && (
+                <div
+                  style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)" }}
+                >
+                  <label htmlFor="model-select" style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-small)" }}>
+                    Model
+                  </label>
+                  <select
+                    id="model-select"
+                    className="u-composer-input"
+                    value={model}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setModel(id);
+                      const entry = modelList.find((m) => m.id === id);
+                      if (active && entry) void selectModel(active, entry.provider ?? "", id);
+                    }}
+                  >
+                    <option value="">deployment default</option>
+                    {modelList.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label ?? m.id}
+                      </option>
+                    ))}
+                  </select>
+                  <SlotView slot="models.selector" data={{ models: modelList, model, session: active }} />
+                </div>
+              )}
+              <button type="submit" className="u-btn-primary">Send</button>
+              {active && (
+                <button type="button" className="u-btn-secondary" onClick={() => void cancel(active).catch(e => setError(String(e)))}>
+                  Cancel
+                </button>
+              )}
+            </form>
+            {/* the input's extension point: the draft and the mode, as slots.md names them */}
+            <SlotView slot="conversation.input" data={{ mode: "prompt", draft }} />
+            {/* below the composer: the session's live facts */}
+            <div className="u-statusbar">
+              <SlotView slot="conversation.status" data={sessionContext} />
+            </div>
           </>
         )}
+        {page !== "conversation" && page !== "settings" && <ManagementPage page={page} />}
       </main>
+      {rightOpen && (
+        <aside className="u-rightrail" data-navigation="right">
+          <KeyedSlotView slot="sidebar.right.tab" slotKey="session" data={sessionContext} />
+          {contributionsOf("sidebar.right.tab").length === 0 && (
+            <div style={{ padding: "var(--space-md)", color: "var(--color-text-muted)" }}>
+              No right-rail panel yet.
+            </div>
+          )}
+        </aside>
+      )}
     </div>
   );
 }
+
+// The slot contributions of the frame that this interface ships itself: the management
+// entries and the version facts are drawn by the shell, and a plugin fills the same slots.
+export const __frameSlots = [
+  "topbar.aux",
+  "sidebar.rail.top",
+  "sidebar.rail.bottom",
+  "sidebar.right.tab",
+  "conversation.view",
+  "conversation.dock",
+  "conversation.status",
+] as const;
+
+// Keep `Contribution` in the module's public type surface: the frame's slots take them.
+export type FrameContribution = Contribution;

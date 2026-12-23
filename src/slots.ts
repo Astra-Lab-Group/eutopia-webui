@@ -74,4 +74,12 @@ export function declareSurface(): void {
   declareSlot("conversation.request", "list", "session", "view");
   declareSlot("models.selector", "single", "root", "form");
   declareSlot("settings.section", "list", "root", "form");
+  // The window around the conversation (slots.md §The window around the conversation).
+  declareSlot("topbar.aux", "list", "root", "action");
+  declareSlot("sidebar.rail.top", "list", "root", "action");
+  declareSlot("sidebar.rail.bottom", "list", "root", "action");
+  declareSlot("sidebar.right.tab", "keyed", "session-maybe", "view");
+  declareSlot("conversation.view", "list", "session", "view");
+  declareSlot("conversation.dock", "list", "session", "view");
+  declareSlot("conversation.status", "list", "session", "view");
 }

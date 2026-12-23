@@ -113,11 +113,23 @@ pre,
   font-size: var(--font-size-mono);
 }
 
-.u-topbar { position: relative; z-index: 30; display: flex; align-items: center; gap: var(--space-md);
+.u-topbar { position: relative; z-index: 30; display: flex; align-items: center; gap: var(--space-sm);
   min-height: 3.5rem; padding: var(--space-sm) var(--space-md); background: var(--color-surface);
   border-bottom: 1px solid var(--color-border); }
 .u-topbar-title { font-size: var(--font-size-h3); font-weight: 600; }
-.u-topbar button { min-height: 2.75rem; }
+.u-topbar button { min-height: 2.5rem; }
+/* The tab strip takes the centre's own width: the two toggles and the auxiliary controls are
+   the edges. */
+.u-tabstrip { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--space-sm);
+  overflow: hidden; }
+.u-tab { display: inline-flex; align-items: center; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--color-border); background: var(--color-background); font-size: var(--font-size-small);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.u-tab button { min-height: 0; padding: 0 var(--space-xs); border: 0; background: transparent; cursor: pointer;
+  color: var(--color-text-muted); }
+.u-topbar-aux { flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-sm); }
+.u-version { font-size: var(--font-size-small); color: var(--color-text-muted); }
+
 /* The surface above the conversation: opaque fill plus hairline, per the overlay rule. */
 .u-sidebar { padding: var(--space-md); background: var(--color-surface); border-right: 1px solid var(--color-border); }
 .u-workspace { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -131,10 +143,59 @@ pre,
 .u-sidebar .u-btn-danger, .u-sidebar .u-nav-item, .u-sidebar .u-session-row {
   flex: 0 0 auto; align-self: stretch; width: 100%; }
 
+.u-rail-top { display: flex; flex-direction: column; }
+.u-rail-bottom { display: flex; flex-direction: column; gap: var(--space-xs); margin-top: auto; }
+.u-connection { display: flex; flex-direction: column; gap: 2px; padding: var(--space-sm) 0;
+  font-size: var(--font-size-small); color: var(--color-text-muted); }
+.u-group-title { padding: var(--space-sm) var(--space-md); font-size: var(--font-size-small);
+  color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+/* A session's state dot: the one colour that asks the reader to act is the pending request. */
+.u-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: var(--space-sm);
+  background: var(--color-border); vertical-align: middle; }
+.u-dot[data-dot="working"] { background: var(--color-accent); }
+.u-dot[data-dot="needs-input"] { background: var(--color-warning); }
+.u-dot[data-dot="idle"] { background: var(--color-text-muted); }
+.u-dot[data-dot="archived"] { background: transparent; border: 1px solid var(--color-border); }
+.u-dot[data-dot="blank"] { background: transparent; border: 1px solid var(--color-border); }
+
+/* The view ring: a session's views, only while two or more are available. */
+.u-viewbar { display: flex; gap: var(--space-xs); padding: var(--space-xs) var(--space-md);
+  border-bottom: 1px solid var(--color-border); }
+.u-viewbar button { flex: 0 0 auto; width: auto; }
+
+/* The dock above the composer and the status bar below it: a slot list each. Empty draws nothing. */
+.u-dock { display: flex; flex-direction: column; gap: var(--space-xs); }
+.u-dock:empty, .u-statusbar:empty { display: none; }
+.u-statusbar { display: flex; flex-wrap: wrap; gap: var(--space-md); padding: var(--space-xs) var(--space-md);
+  border-top: 1px solid var(--color-border); font-size: var(--font-size-small); color: var(--color-text-muted); }
+.u-composer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm);
+  border-top: 1px solid var(--color-border); padding: var(--space-md); }
+
+/* The right rail: an edge-anchored panel that yields space before the centre does. */
+.u-rightrail { min-width: 0; overflow: auto; background: var(--color-surface);
+  border-left: 1px solid var(--color-border); }
+
+/* The pending requests: anchored above the composer, never scrolled away. */
+.u-pending { display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--space-sm) var(--space-md);
+  border-top: 1px solid var(--color-border); }
+
+/* A message's action row is revealed on hover or focus and holds its place either way, so a
+   streamed answer does not make the conversation jump when a turn ends. */
+.u-message-actions { display: flex; gap: var(--space-sm); margin-top: var(--space-sm);
+  opacity: 0; pointer-events: none; }
+[data-kind="message"]:hover .u-message-actions, [data-kind="message"]:focus-within .u-message-actions {
+  opacity: 1; pointer-events: auto; }
+
 @media (min-width: 768px) {
-  .u-shell { display: grid; grid-template-columns: 16rem minmax(0, 1fr); height: 100vh; }
+  .u-shell { display: grid; grid-template-columns: 16rem minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+    height: 100vh; }
+  .u-shell[data-navigation-open="false"] { grid-template-columns: 0 minmax(0, 1fr); }
+  .u-shell[data-navigation-open="false"] .u-sidebar { display: none; }
+  .u-shell[data-right-open="true"] { grid-template-columns: 16rem minmax(0, 1fr) minmax(16rem, 24rem); }
+  .u-shell[data-right-open="true"][data-navigation-open="false"] { grid-template-columns: 0 minmax(0, 1fr) minmax(16rem, 24rem); }
+  .u-topbar { grid-column: 1 / -1; }
   .u-sidebar { position: static; z-index: auto; width: auto; overflow: hidden; }
-  .u-sidebar-scrim, .u-topbar { display: none; }
+  .u-sidebar-scrim { display: none; }
   /* The desktop sidebar is a permanent navigation rail: a vertical column of rows. */
   .u-sidebar { display: flex; flex-direction: column; }
 }
@@ -143,6 +204,7 @@ pre,
   .u-shell { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 100dvh; }
   .u-shell-compact[data-navigation-open="true"] { overflow: hidden; }
   .u-sidebar[data-open="false"] { display: none; }
+  .u-rightrail { position: fixed; inset: 0 0 0 auto; z-index: 50; width: min(20rem, 87.5vw); }
   /* Long identifiers, commands and model names must wrap or scroll inside their own
      component rather than pushing the composer off-screen. */
   .u-workspace input, .u-workspace select, .u-workspace button { max-width: 100%; }

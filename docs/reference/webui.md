@@ -220,6 +220,51 @@ what state that backend's machine reports, and lets the reader choose among back
 more than one is configured. What the machine reports is what the backend answered; the
 interface invents no health state.
 
+## The layout around the conversation
+
+**The window is a frame: a top bar, a left rail, a centre, and an optional right rail.** Each
+edge is a slot ([slots](https://github.com/Astra-Lab-Group/eutopia-ui-server/blob/master/docs/reference/slots.md)),
+so a feature contributes to the frame rather than being hard-coded into it.
+
+**The top bar is: the left-rail toggle on the left, then the tab strip, then on the right the
+auxiliary controls and last the right-rail toggle.** The two edges are the support; the
+middle is the tab strip, occupying the centre's own width, the span the conversation holds
+when both rails are open. A tab is a session plus the view it is on.
+
+**The left rail has three groups.** The top group holds the management entries — components,
+MCP, skills, scheduled jobs; the middle is the session list, grouped by project or workspace,
+one state dot per row; the bottom is settings and the connection facts — the backend, its
+version, and the state its machine reports. A collapsed rail keeps a narrow icon column rather
+than disappearing.
+
+**A state dot says something the stream carried.** Working, idle, archived and blank are the
+protocol's session states; **needs input** is the interface's own reading of an unanswered
+request, which the protocol does not name. Nothing else is drawn.
+
+**A session has a ring of views.** The conversation is one view; a trajectory ledger and an
+audit view are others, contributed through `conversation.view`; **the view tab bar is not
+drawn while fewer than two are available.** A session remembers the view it was left on, so
+returning to it shows that view rather than resetting to the conversation.
+
+**Around the input are two slot lists.** Above it is where the reader sees what the session is
+doing — the queue, jobs, subagents, todo, goal; below it the session's live facts — context
+occupancy, cache, rate, approval mode. Both are slot lists, and **an empty slot occupies no
+space**: with no contributions the dock and the status bar are not drawn at all.
+
+**The input's button groups are: attachments | text | reasoning effort and model | interrupt,
+steer, queue | send, cancel.** Interrupt, steer and queue are the input modes the protocol
+already names (`input-modes`); the interface passes the reader's choice out and substitutes no
+mode of its own.
+
+**The right rail is an edge panel, and it yields first.** Content, files, terminal and
+subagents are its tabs, each a key of `sidebar.right.tab`. When space runs short the right rail
+collapses before the centre gives up any width.
+
+**A management page is a key of `main`, not a hard-coded page.** A page may exist before the
+harness capability it manages does: **a page with nothing behind it says so, and shows no
+number and no state the protocol did not give.** When the protocol carries the capability, the
+page is filled in.
+
 ## What this component does not decide
 
 It does not decide which instance, model or identity a session uses — those are values the

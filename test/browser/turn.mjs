@@ -535,18 +535,31 @@ try {
       const file = join(temp, 'deployment.scm');
       const before = await readFile(file, 'utf8');
       await page.click('[data-action="settings"]');
-      async function edit(field, text) {
-        const row = `[data-component="llm"] [data-field="${field}"]`;
-        await page.wait(`!!document.querySelector('${row} input')`);
-        await page.evaluate(`document.querySelector('${row} input').select()`);
+      // One save per section (webui.md §Settings): a field is a draft until the section's
+      // Save writes it, so a refusal keeps the draft and leaves the file untouched. The
+      // next section load seeds the drafts from the describe answer again.
+      const row = `[data-component="llm"] [data-field="endpoint"]`;
+      await page.wait(`!!document.querySelector('${row} input')`);
+      const original = await page.evaluate(`document.querySelector('${row} input').value`);
+      async function type(field, text) {
+        const input = `[data-component="llm"] [data-field="${field}"] input`;
+        await page.evaluate(`document.querySelector('${input}').focus(); document.querySelector('${input}').select()`);
         await page.send('Input.insertText', { text });
-        await page.click(`${row} button`);
       }
-      await edit('endpoint', 'memory://denied');
-      await page.wait(`document.querySelector('[role="alert"]')?.textContent.includes('permission-denied')`);
-      assert.equal((await readFile(file, 'utf8')) === before, true);
+      async function save() {
+        await page.click('[data-component="llm"] [data-action="settings-save"]');
+      }
+      await type('endpoint', 'memory://denied');
+      await save();
+      await page.wait(`document.querySelector('[data-component="llm"] [role="alert"]')?.textContent.includes('permission-denied')`);
+      assert.equal(await readFile(file, 'utf8'), before, 'the refused write left the document untouched');
+      // The draft survived the refusal: it is still the text the editor typed.
+      assert.equal(await page.evaluate(`document.querySelector('${row} input').value`), 'memory://denied');
       await page.screenshot('denied');
-      await edit('model', 'changed-by-editor');
+      // Put the refused value back, then write the model through the same section save.
+      await type('endpoint', original);
+      await type('model', 'changed-by-editor');
+      await save();
       await until(async () => (await readFile(file, 'utf8')).includes('changed-by-editor'), 'model saved');
       console.log('PASS access');
     }
@@ -564,8 +577,8 @@ try {
       for (const field of ['model', 'endpoint']) {
         await page.evaluate(`document.querySelector('${row(field)} input').select()`);
         await page.send('Input.insertText', { text: `denied-${field}` });
-        await page.click(`${row(field)} button`);
-        await page.wait(`document.querySelector('${row(field)} [role="alert"]')?.textContent.includes('permission-denied')`);
+        await page.click('[data-component="llm"] [data-action="settings-save"]');
+        await page.wait(`document.querySelector('[data-component="llm"] [role="alert"]')?.textContent.includes('permission-denied')`);
       }
       assert.equal(await readFile(file, 'utf8'), before, 'no write reached the document');
       await page.screenshot('viewer-denied');
