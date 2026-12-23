@@ -134,11 +134,29 @@ horizontal strip above the content rather than a column beside it. The section a
 is part of the surface's address, so a link or a return from elsewhere lands on the same
 section.
 
-**A field is saved explicitly, and the answer is what the interface shows.** One save writes
-one field through `config/set`; the interface then re-reads `config/describe` and shows the
-answer. It never keeps a local copy of a value, and it never shows "applied": a change is
-written, and when the deployment reloads is the deployment's — the interface says the value
-was written, not that it took effect.
+**A field is saved explicitly, and the answer is what the interface shows.** The interface
+stages edits as drafts and writes them on one save, not as they are typed: a save sends the
+staged edits through `config/set`, then re-reads `config/describe` and shows the answer. It
+never keeps a local copy of a value, and it never shows "applied": a change is written, and
+when the deployment reloads is the deployment's — the interface says the value was written,
+not that it took effect.
+
+**A draft that is not a value the field accepts blocks the save instead of being dropped.** An
+invalid draft keeps the form dirty and disables saving; it is never silently discarded or
+coerced. A save the harness did not accept keeps every draft, so the reader corrects what they
+typed rather than retyping it; the next edit or save clears the failure.
+
+**Leaving the page discards the drafts.** The page is the unit of a save: a section's staged
+edits live while the reader is on it and are dropped when they leave it, so the surface carries
+no discard control of its own.
+
+**A credential is staged like any other field and written the same way.** Its draft starts
+blank, is never pre-filled, and a blank draft writes nothing; a save that carries one writes it
+through the same call.
+
+**A field the reader has not overridden shows what it inherits.** The surface shows the value
+in effect and marks a field the deployment's own document overrides, so a reader can see which
+values came from the composition and which from a saved choice.
 
 ## Acting on a message
 
