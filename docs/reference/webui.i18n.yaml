@@ -34,17 +34,23 @@
   en: 5e814dfa0e93d751
   zh: 37ff635882b8eacd
 /11/11:  # The Web interface › Settings show the deployment's configuration
-  en: 0c4d96883f9d8a23
-  zh: 656ca79e42a6c0f7
-/12/12:  # The Web interface › Version and connection facts are on the main surface
+  en: 9a19868116af405f
+  zh: 1920c5b28424120d
+/12/12:  # The Web interface › Acting on a message
+  en: a91c1090b3359371
+  zh: 7b8401502e6e286c
+/13/13:  # The Web interface › Switching between pages
+  en: 003b32c99cacf68f
+  zh: adf43f16388f6d59
+/14/14:  # The Web interface › Version and connection facts are on the main surface
   en: c240a55fc7385fe3
   zh: 6e9773bb0a3195d9
-/13/13:  # The Web interface › What this component does not decide
+/15/15:  # The Web interface › What this component does not decide
   en: f9f139ce22bde4eb
   zh: 6d3ca4ac812d2d14
-/14/14:  # The Web interface › Composition
+/16/16:  # The Web interface › Composition
   en: c690a96f07851c31
   zh: deb7253b6c473d04
-/15/15:  # The Web interface › The obligation it carries
+/17/17:  # The Web interface › The obligation it carries
   en: 0c522d5d1bc3afb4
   zh: fc332f3c1a8abdd8

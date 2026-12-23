@@ -128,6 +128,63 @@ the user typed. No field the describe answered as a presence is ever pre-filled.
 the reader last stopped are the interface server's own state; they never travel through
 `config/describe` or `config/set`, and the settings surface shows only the deployment's.
 
+**A settings page is navigated, not scrolled.** The settings surface is a set of sections with
+a navigation list; a section may carry sub-pages. On a narrow viewport the navigation becomes a
+horizontal strip above the content rather than a column beside it. The section a reader is on
+is part of the surface's address, so a link or a return from elsewhere lands on the same
+section.
+
+**A field is saved explicitly, and the answer is what the interface shows.** One save writes
+one field through `config/set`; the interface then re-reads `config/describe` and shows the
+answer. It never keeps a local copy of a value, and it never shows "applied": a change is
+written, and when the deployment reloads is the deployment's — the interface says the value
+was written, not that it took effect.
+
+## Acting on a message
+
+**An action belongs to a message, and it is the same action the protocol already names.** The
+protocol's two operations cover the whole set: `session/fork` branches at a completed turn, and
+`session/rewind` forks at a completed turn and appends the new input. Editing a message and
+resending it is a rewind with the edited text; regenerating an answer is a rewind with the same
+text; branching from a message is a fork. The interface adds no operation of its own.
+
+**An action appears on the message it acts on, and does not shift the layout.** The action row
+is revealed on hover or focus; it occupies its place whether or not it is visible, so a streamed
+answer does not make the conversation jump when a turn ends. Copy is the interface's own
+(clipboard) and needs no protocol; a reply that quotes an earlier message is the interface's
+own text, carried into the composer, and is not a protocol concept.
+
+**Only a completed turn can be acted on.** Fork, rewind and regenerate are refused mid-turn by
+the protocol; the interface does not offer them while a turn is in flight, and it says why when
+the refusal arrives.
+
+**A fork opens a new tab; a rewind keeps the tab.** The protocol fixes this: a fork is a new
+session the interface opens as its own tab, and a rewind keeps the tab and the visible position
+while only the identifier behind it changes. The old session is archived, not deleted: it stays
+readable, is hidden from the default list, and is reachable through a control that shows
+archived sessions.
+
+**A pending request is not lost when it scrolls away.** An approval or a question is a blocking
+round trip, so while it is unanswered the interface keeps it visible — anchored to the
+conversation's edge (or to the composer) rather than only at the position it arrived in the
+stream. Answering it from there is the same answer, sent once.
+
+## Switching between pages
+
+**Selecting a session leaves a management page.** Choosing a session from the list brings the
+conversation forward; the settings or management page is not left covering it.
+
+**What is shown belongs to the session it was loaded for.** While a session is being attached,
+the interface shows nothing from the previous one: the displayed items are bound to the
+session identifier they were loaded for, and a mismatch shows no transcript rather than the
+wrong one.
+
+**A view belongs to a session, and a tab is a session plus its view.** The view a reader chose
+(conversation, trajectory, audit) is remembered per session and defaults to the conversation.
+The view tab bar is hidden while fewer than two views are available. Closing a tab closes the
+session (`session/close`) and leaves its record on disk; closing the last tab leaves an empty
+surface from which a new session is opened, never a guess at one.
+
 ## Version and connection facts are on the main surface
 
 **What a reader is talking to is visible without opening settings.** Four versions exist and
