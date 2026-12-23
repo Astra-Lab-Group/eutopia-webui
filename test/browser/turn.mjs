@@ -57,7 +57,10 @@ async function launch() {
   const adapter = start('guile', ['-c', `(use-modules (eutopia web-adapter))
     (web-adapter-main (list "guile" "test/browser/harness.scm") #:port ${port} #:assets "dist")`], {
     env: { ...process.env, TMPDIR: temp, EUTOPIA_HOME: home, EUTOPIA_AGENTS_HOME: home,
-      GUILE_AUTO_COMPILE: '0', GUILE_LOAD_PATH: [...paths, process.env.GUILE_LOAD_PATH].filter(Boolean).join(':') },
+      GUILE_AUTO_COMPILE: '0', GUILE_LOAD_PATH: [...paths, process.env.GUILE_LOAD_PATH].filter(Boolean).join(':'),
+      // The build's own statement about itself (protocol.md §Handshake): the fixture supplies
+      // it the way a packaged tree does, so the surface has a version to show.
+      EUTOPIA_RELEASE: '0.6.0', EUTOPIA_COMMIT: 'test0001' },
   });
   console.log('adapter spawned', adapter.pid);
   await until(() => new Promise(resolve => {
@@ -343,6 +346,28 @@ async function networkRecovery(cdp, url, page) {
   console.log('PASS network-recovery');
 }
 
+// webui.md §Version and connection facts are on the main surface: what the reader is talking
+// to is visible without opening settings, and it is what the harness stated about itself — not
+// a number the interface invented.
+async function versionFacts(cdp, url, page) {
+  const shown = await page.wait(`(() => {
+    const node = document.querySelector('[data-version="harness"]');
+    return node ? node.innerText : false;
+  })()`);
+  assert.match(shown, /0\.6\.0/, `the harness version is not shown: ${JSON.stringify(shown)}`);
+  assert.match(shown, /test0001/, `the commit behind the build is not shown: ${JSON.stringify(shown)}`);
+  // Reading the route directly is what the surface already did: the DOM above is that answer
+  // after the server kept the handshake (a fresh EventSource in the test would need its own
+  // tab handle, which is a second connection rather than this one).
+  // The WebUI build names itself, on the main surface, on a host that has one.
+  const build = await page.evaluate(`document.querySelector('[data-version="webui"]')?.innerText`);
+  assert.ok(build && build.trim().length > 0, 'the WebUI build is not named on the main surface');
+  // The interface invents no version: nothing claims the harness said something it did not.
+  assert.equal(await page.evaluate(`!!document.querySelector('[data-version="harness"]')?.innerText.includes('unknown')`), false);
+  await page.screenshot('version-facts');
+  console.log('PASS version-facts');
+}
+
 async function forkAndRewind(cdp, url, page) {
   const original = page.sid;
   await page.submit('branch first');
@@ -588,6 +613,7 @@ try {
     else if (scenario === 'recipient-disconnect') await recipientDisconnect(cdp, url, page);
     else if (scenario === 'answer-race') await answerRace(cdp, url, page);
     else if (scenario === 'network-recovery') await networkRecovery(cdp, url, page);
+    else if (scenario === 'version-facts') await versionFacts(cdp, url, page);
     else if (scenario === 'fork-and-rewind') await forkAndRewind(cdp, url, page);
     else if (scenario === 'attachment-round-trip') await attachmentRoundTrip(cdp, url, page);
     else if (scenario === 'attachment-cancel') await attachmentCancel(cdp, url, page);

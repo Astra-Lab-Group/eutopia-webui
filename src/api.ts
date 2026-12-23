@@ -212,6 +212,20 @@ export async function seen(session: string, cursor: string | null): Promise<void
   });
 }
 
+/** What the harness stated about itself in its `hello` (protocol.md §Handshake). */
+export interface PeerFacts {
+  protocol?: string;
+  kind?: string;
+  versions?: { release?: string; commit?: string; dirty?: string };
+}
+
+/** What this connection reached, as the server kept it from the handshake. */
+export async function peer(): Promise<PeerFacts> {
+  const response = await fetch("/api/peer", { headers: await tabHeaders() });
+  if (!response.ok) throw Error(`peer: ${response.status}`);
+  return (await response.json()) as PeerFacts;
+}
+
 // The deployment's configuration, through the protocol's own two methods
 // (docs/reference/webui.md §Settings show the deployment's configuration).
 

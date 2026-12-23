@@ -17,6 +17,10 @@ declare const __EUTOPIA_WEBUI_VERSION__: string;
 
 export interface VersionFacts {
   harness?: string;
+  /** The commit behind the harness build, when the build stated one. */
+  harnessCommit?: string;
+  /** `true` when the harness build came from a modified tree. */
+  harnessDirty?: boolean;
   server?: string;
   shell?: string;
   webui: string;
@@ -25,6 +29,22 @@ export interface VersionFacts {
 /** The versions to show: the WebUI build is always present on a web host; the others when known. */
 export function versionFacts(known: Omit<VersionFacts, "webui">): VersionFacts {
   return { ...known, webui: WEBUI_BUILD_VERSION };
+}
+
+/**
+ * The harness's own statement about itself, as its `hello` carried it (protocol.md
+ * §Handshake). A field the harness did not state stays absent — the surface shows that it did
+ * not say, which is a different fact from a version that is empty.
+ */
+export function peerVersionFacts(peer: {
+  versions?: { release?: string; commit?: string; dirty?: string };
+}): Pick<VersionFacts, "harness" | "harnessCommit" | "harnessDirty"> {
+  const versions = peer.versions ?? {};
+  return {
+    ...(versions.release ? { harness: versions.release } : {}),
+    ...(versions.commit ? { harnessCommit: versions.commit } : {}),
+    ...(versions.dirty === "true" ? { harnessDirty: true } : {}),
+  };
 }
 
 /**

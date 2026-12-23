@@ -13,6 +13,7 @@ import {
   listSessions,
   models,
   newSession,
+  peer,
   prompt,
   rewind,
   selectModel,
@@ -30,7 +31,7 @@ import { SlotView, KeyedSlotView } from "./slotview";
 import { declareSurfaceContributions } from "./contributions";
 import { ConversationView, PendingRequests, TrajectoryView } from "./ConversationView";
 import { activeView, rememberView, showsViewBar, type ViewMemory } from "./views";
-import { dotState, groupSessions, sessionState, versionFacts } from "./surface";
+import { dotState, groupSessions, peerVersionFacts, sessionState, versionFacts } from "./surface";
 
 // The places this surface announces; a contribution fills one.
 declareSurface();
@@ -322,7 +323,17 @@ export function App() {
   const pendingRequest = shownRequests.length > 0;
   const sessionContext = { session: active, items: shownItems, requests: shownRequests };
 
-  const versions = versionFacts({});
+  // What this connection reached: the harness's own hello, as the server kept it. The surface
+  // shows what it stated; a build that supplied no version shows as unknown rather than as an
+  // empty value (webui.md §Version and connection facts).
+  const [peerFacts, setPeerFacts] = useState<{ versions?: { release?: string; commit?: string; dirty?: string } }>({});
+  useEffect(() => {
+    peer()
+      .then((facts) => setPeerFacts(facts ?? {}))
+      .catch(() => setPeerFacts({}));
+  }, []);
+
+  const versions = versionFacts(peerVersionFacts(peerFacts));
   const auxContributions = contributionsOf("topbar.aux");
 
   return (
@@ -467,7 +478,11 @@ export function App() {
           </button>
           <SlotView slot="sidebar.rail.bottom" data={{ versions, active }} />
           <div className="u-connection" data-connection="backend">
-            <span data-version="harness">harness {versions.harness ?? "unknown"}</span>
+            <span data-version="harness">
+              harness {versions.harness ?? "unknown"}
+              {versions.harnessCommit ? ` @${versions.harnessCommit}` : ""}
+              {versions.harnessDirty ? " (modified)" : ""}
+            </span>
             <span data-version="server">ui-server {versions.server ?? "unknown"}</span>
           </div>
         </div>
