@@ -128,6 +128,23 @@ the user typed. No field the describe answered as a presence is ever pre-filled.
 the reader last stopped are the interface server's own state; they never travel through
 `config/describe` or `config/set`, and the settings surface shows only the deployment's.
 
+## Version and connection facts are on the main surface
+
+**What a reader is talking to is visible without opening settings.** Four versions exist and
+are shown: the harness's, the interface server's, the shell's (where a shell carries the
+interface), and the WebUI build's. The WebUI build is shown only on hosts that have one — a
+browser, a shell — never invented for a host that does not.
+
+**Compatibility is judged on harness against client, not on the server.** A client compares
+the harness version it reached with its own and says so when they differ; the interface
+server's version is diagnostic, never a compatibility gate. A difference is reported, not
+hidden, and never blocks the reader from working.
+
+**A connection names its backend.** The interface shows which backend it is connected to,
+what state that backend's machine reports, and lets the reader choose among backends where
+more than one is configured. What the machine reports is what the backend answered; the
+interface invents no health state.
+
 ## What this component does not decide
 
 It does not decide which instance, model or identity a session uses — those are values the
