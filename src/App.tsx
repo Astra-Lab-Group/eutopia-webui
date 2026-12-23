@@ -181,6 +181,15 @@ function idOf(reply: unknown): string {
   return "";
 }
 
+// A session's own title when it has one; otherwise the identifier is still what a
+// person needs to tell one blank session from another. An empty row is not a row.
+function sessionLabel(title: unknown, id: string): string {
+  const t = typeof title === "string" ? title.trim() : "";
+  if (t) return t;
+  const tail = id.includes("_") ? id.slice(id.indexOf("_") + 1) : id;
+  return tail.slice(0, 8) || id;
+}
+
 function RequestCard({
   session,
   request,
@@ -443,7 +452,7 @@ export function App() {
         >
           New session
         </button>
-        <ul style={{ listStyle: "none", padding: 0, margin: "var(--space-md) 0 0", overflow: "auto", flex: 1 }}>
+        <ul className="u-session-list">
           {sessions.map((s) => (
             <li key={s.id} data-slot="sidebar.session">
               <button
@@ -451,7 +460,7 @@ export function App() {
                 onClick={() => void select(s.id)}
                 className={s.id === active ? "u-session-row u-session-row-active" : "u-session-row"}
               >
-                {s.title ?? s.id}
+                {sessionLabel(s.title, s.id)}
               </button>
               {/* slots.md: one session summary is this slot's data, `(id state lastActivity title)` */}
               <SlotView slot="sidebar.session" data={s} />
