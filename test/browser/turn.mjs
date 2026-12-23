@@ -13,6 +13,9 @@ const temp = await mkdtemp(join(tmpdir(), 'web-turn-'));
 const artifacts = process.env.BROWSER_ARTIFACTS;
 const children = [];
 const fixturePassword = randomUUID() + '测试';
+// The second fixture account: it belongs to a group with no settings-field permission at all,
+// so it may open the settings surface and read every field, and write none of them.
+const viewerPassword = randomUUID() + '观察';
 function start(bin, args, options) {
   const child = spawn(bin, args, { detached: true, stdio: 'inherit', ...options });
   children.push(child);
@@ -46,8 +49,11 @@ async function launch() {
   await mkdir(home);
   await mkdir(join(home, 'config.d'), { mode: 0o700 });
   await writeFile(join(home, 'config.d', 'access.scm'),
-    `(access (groups (editors (llm model))) (users (account (username "tester")
-       (password "${fixturePassword}") (enabled #t) (groups (editors)))))`, { mode: 0o400 });
+    `(access (groups (editors (llm model)) (viewers)) (users
+       (account (username "tester")
+       (password "${fixturePassword}") (enabled #t) (groups (editors)))
+       (account (username "watcher")
+       (password "${viewerPassword}") (enabled #t) (groups (viewers)))))`, { mode: 0o400 });
   const adapter = start('guile', ['-c', `(use-modules (eutopia web-adapter))
     (web-adapter-main (list "guile" "test/browser/harness.scm") #:port ${port} #:assets "dist")`], {
     env: { ...process.env, TMPDIR: temp, EUTOPIA_HOME: home, EUTOPIA_AGENTS_HOME: home,
@@ -109,7 +115,7 @@ async function tab(cdp, url) {
   }
   const wait = expr => until(() => evaluate(expr), expr);
   const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
-  async function login(negative = false) {
+  async function login(negative = false, who = { username: 'tester', password: fixturePassword }) {
     try {
       await wait(`!!document.querySelector('[name="username"]')`);
     } catch (error) {
@@ -120,12 +126,12 @@ async function tab(cdp, url) {
     }
     assert.equal(await evaluate(`!!document.querySelector('[data-action="new-session"]')`), false);
     await evaluate(`document.querySelector('[name="username"]').focus()`);
-    await send('Input.insertText', { text: 'tester' });
-    for (const text of negative ? ['invalid', fixturePassword] : [fixturePassword]) {
+    await send('Input.insertText', { text: who.username });
+    for (const text of negative ? ['invalid', who.password] : [who.password]) {
       await evaluate(`document.querySelector('[name="password"]').select()`);
       await send('Input.insertText', { text });
       await click('[data-action="login"]');
-      if (text !== fixturePassword) {
+      if (text !== who.password) {
         await wait(`!!document.querySelector('[role="alert"]')`);
         assert.equal(await evaluate(`!!document.querySelector('[data-action="new-session"]')`), false);
       }
@@ -136,7 +142,13 @@ async function tab(cdp, url) {
   const navigation = await send('Page.navigate', { url });
   assert.ok(!navigation.errorText, navigation.errorText);
   await wait(`location.href === ${JSON.stringify(url)}`);
-  await login(process.argv[2] === 'access');
+  // `access` drives the refusal path itself (a wrong password, then the right one); the
+  // viewer scenario signs in as the unprivileged account instead of the default fixture.
+  const scenarioName = process.argv[2];
+  await login(scenarioName === 'access',
+              scenarioName === 'access-viewer'
+                ? { username: 'watcher', password: viewerPassword }
+                : undefined);
   await wait(`!!document.querySelector('[data-action="new-session"]')`);
   await click('[data-action="new-session"]');
   const sid = await wait(`document.querySelector('.u-session-row-active')?.dataset.session`);
@@ -537,6 +549,27 @@ try {
       await edit('model', 'changed-by-editor');
       await until(async () => (await readFile(file, 'utf8')).includes('changed-by-editor'), 'model saved');
       console.log('PASS access');
+    }
+    else if (scenario === 'access-viewer') {
+      // A group with no field permissions: the settings surface opens, every field is
+      // readable, and every write is refused with the document left untouched.
+      const file = join(temp, 'deployment.scm');
+      const before = await readFile(file, 'utf8');
+      await page.click('[data-action="settings"]');
+      const row = field => `[data-component="llm"] [data-field="${field}"]`;
+      await page.wait(`!!document.querySelector('${row('model')} input')`);
+      // The viewer reads the same describe an editor reads: the field rows are all there.
+      const visible = await page.evaluate(`[...document.querySelectorAll('[data-component="llm"] [data-field]')].map(n => n.dataset.field)`);
+      assert.ok(visible.includes('model') && visible.includes('endpoint'), 'the viewer sees the fields');
+      for (const field of ['model', 'endpoint']) {
+        await page.evaluate(`document.querySelector('${row(field)} input').select()`);
+        await page.send('Input.insertText', { text: `denied-${field}` });
+        await page.click(`${row(field)} button`);
+        await page.wait(`document.querySelector('${row(field)} [role="alert"]')?.textContent.includes('permission-denied')`);
+      }
+      assert.equal(await readFile(file, 'utf8'), before, 'no write reached the document');
+      await page.screenshot('viewer-denied');
+      console.log('PASS access-viewer');
     }
     else if (scenario === 'disconnect') await disconnect(cdp, url, page);
     else if (scenario === 'recipient-disconnect') await recipientDisconnect(cdp, url, page);

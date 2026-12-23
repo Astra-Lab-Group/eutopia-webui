@@ -37,6 +37,7 @@ browser-check: browser-prereq
 	node node_modules/typescript/bin/tsc --noEmit
 	node node_modules/vite/bin/vite.js build
 	node test/browser/turn.mjs access
+	node test/browser/turn.mjs access-viewer
 	node test/browser/turn.mjs
 	node test/browser/turn.mjs shared-answer
 	node test/browser/turn.mjs shared-cancel
