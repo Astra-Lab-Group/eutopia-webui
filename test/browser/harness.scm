@@ -10,6 +10,15 @@
                             (list 'name 'terminal)
                             (list 'arguments (list (cons 'command command))))))))
 
+;; The todo tool: one call writes the whole list (todo.md §A list, replaced whole).
+(define (todo-call n items)
+  (llm-message (list 'role 'assistant)
+               (list 'content
+                     (list (tool-call-block
+                            (list 'id (string-append "todo-" (number->string n)))
+                            (list 'name 'todo)
+                            (list 'arguments (list (cons 'items items))))))))
+
 (define (answer text)
   (llm-message (list 'role 'assistant) (list 'content (list (text-block text)))))
 
@@ -38,10 +47,22 @@
            (n (length results))
            (last-result (and (positive? n)
                              (assq-ref (block-payload (car (message-content (last results)))) 'content))))
+      ;; The provider reports what this call cost, the way a real one does: the counts are
+      ;; its own, and the cache read is reported because this provider has one. The session
+      ;; records them (session.md §Record entries) and `session-usage` sums them.
+      (let ((emit (assq 'on-event request)))
+        (when emit
+          ((cdr emit) (llm-usage (prompt 1200) (completion 340) (cache-read 900)))))
       (cond ((equal? task "attachment test") (answer "attachment received"))
             ((equal? task "branch first") (answer "reply first"))
             ((equal? task "branch second") (answer "reply second"))
             ((equal? task "replacement text") (answer "reply replacement"))
+            ;; A todo turn: the model writes a list, then reports it read back.
+            ((string-prefix? "todo" (or task ""))
+             (if (zero? n)
+                 (todo-call 1 '((id . "step-1") (status . "completed") (content . "first step"))
+                            '((id . "step-2") (status . "in_progress") (content . "second step")))
+                 (answer (string-append "todo written: " (string-trim-both (or last-result ""))))))
             ((zero? n) (terminal 1 "echo browser-marker > marker && echo written"))
             ((and (= n 1) (string=? (string-trim-both last-result) "written"))
              (terminal 2 "cat marker"))

@@ -3,6 +3,11 @@
 // address (docs/reference/webui.md §The interface talks to the interface server only).
 
 import { tabHeaders } from "./stream.ts";
+import { readingOf, type PressureReading } from "./pressure.ts";
+import { usageOf, type UsageTotals } from "./usage.ts";
+import { queueOf, type QueueState } from "./queue.ts";
+import { jobsOf, type JobsState } from "./jobs.ts";
+
 
 export interface SessionSummary {
   id: string;
@@ -192,6 +197,66 @@ export interface ModelEntry {
 
 export function models(): Promise<ModelEntry[]> {
   return rpc<ModelEntry[]>("session-models", {});
+}
+
+/** One context pressure reading (protocol.md §Context pressure). */
+export type { PressureReading } from "./pressure.ts";
+export { readingOf } from "./pressure.ts";
+
+/** The session's usage totals (protocol.md §Usage). */
+export type { UsageTotals } from "./usage.ts";
+export { usageOf } from "./usage.ts";
+
+/** What is waiting in the session's inbox (protocol.md §Queue). */
+export type { QueueState } from "./queue.ts";
+export { queueOf } from "./queue.ts";
+
+/** The background jobs the session owns (protocol.md §Jobs). */
+export type { JobsState, JobRow } from "./jobs.ts";
+export { jobsOf, runningCount } from "./jobs.ts";
+
+/**
+ * The session's context pressure, as the deployment computes it. A deployment with no
+ * reading answers nothing: the interface then shows no context figure at all — a percentage
+ * with no source is a claim about the deployment that nobody made.
+ */
+export function pressure(session: string): Promise<PressureReading | null> {
+  return rpc<Record<string, unknown> | null>("session-pressure", { session })
+    .then((raw) => readingOf(raw))
+    .catch(() => null);
+}
+
+/**
+ * What the session's calls cost, as the providers counted (protocol.md §Usage). A deployment
+ * with no usage accounting answers nothing: the interface then shows no usage figure — a
+ * total with no source is a claim about the deployment that nobody made.
+ */
+export function usageTotals(session: string): Promise<UsageTotals | null> {
+  return rpc<Record<string, unknown> | null>("session-usage", { session })
+    .then((raw) => usageOf(raw))
+    .catch(() => null);
+}
+
+/**
+ * What is waiting in the session's inbox (protocol.md §Queue). A deployment that keeps no
+ * inbox, or a session with nothing waiting, answers an empty list — the interface then draws
+ * nothing, because an empty queue is not a thing to show.
+ */
+export function queueState(session: string): Promise<QueueState | null> {
+  return rpc<Record<string, unknown> | null>("session-queue", { session })
+    .then((raw) => queueOf(raw))
+    .catch(() => null);
+}
+
+/**
+ * The background jobs the session owns (protocol.md §Jobs). A session that started none
+ * answers an empty list — the interface then draws nothing, because an empty roster is not
+ * a thing to show.
+ */
+export function jobsState(session: string): Promise<JobsState | null> {
+  return rpc<Record<string, unknown> | null>("session-jobs", { session })
+    .then((raw) => jobsOf(raw))
+    .catch(() => null);
 }
 
 export function selectModel(

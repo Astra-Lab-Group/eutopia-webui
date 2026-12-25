@@ -9,6 +9,10 @@
 import { createElement, type ReactNode } from "react";
 import { declareContribution } from "./slots.ts";
 import { SettingsView } from "./Settings.tsx";
+import { PressureStatus } from "./pressure.ts";
+import { UsageStatus } from "./usage.ts";
+import { QueueStatus } from "./queue.ts";
+import { JobsStatus } from "./jobs.ts";
 
 /** What a `main` page's render receives: the surface's context. */
 export interface MainData {
@@ -31,5 +35,46 @@ export function declareSurfaceContributions(): void {
     kind: "page",
     title: "Settings",
     render: () => createElement(SettingsView) as ReactNode,
+  });
+
+  // The context reading in the status bar. It is a contribution like any other rather than a
+  // line in the shell: slots.md gives `conversation.status` to whoever has something to say,
+  // and the reading is the interface's own — it is handed the reading the deployment answered
+  // (protocol.md §Context pressure) and draws nothing when there was none.
+  declareContribution<{ pressure?: unknown }>({
+    slot: "conversation.status",
+    key: "pressure",
+    kind: "view",
+    render: (data) => createElement(PressureStatus, { reading: data?.pressure }) as ReactNode,
+  });
+
+  // What the session's calls cost, as the providers counted (protocol.md §Usage). It is a
+  // separate contribution from the pressure reading because it answers a different question:
+  // one is about the window, the other about what was spent against it.
+  declareContribution<{ usage?: unknown }>({
+    slot: "conversation.status",
+    key: "usage",
+    kind: "view",
+    render: (data) => createElement(UsageStatus, { totals: data?.usage }) as ReactNode,
+  });
+
+  // What is waiting in the session's inbox (protocol.md §Queue). It draws nothing when
+  // nothing is waiting: an empty queue is not a thing to show, and a line saying so would be
+  // a claim about a state the deployment did not report.
+  declareContribution<{ queue?: unknown }>({
+    slot: "conversation.status",
+    key: "queue",
+    kind: "view",
+    render: (data) => createElement(QueueStatus, { queue: data?.queue }) as ReactNode,
+  });
+
+  // The background jobs the session owns (protocol.md §Jobs). It draws nothing when the
+  // session owns none: an ordinary conversation never grows a line for a capability it is
+  // not using, and a line saying "0 jobs" would be a claim about a state nobody reported.
+  declareContribution<{ jobs?: unknown }>({
+    slot: "conversation.status",
+    key: "jobs",
+    kind: "view",
+    render: (data) => createElement(JobsStatus, { jobs: data?.jobs }) as ReactNode,
   });
 }

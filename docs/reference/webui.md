@@ -247,9 +247,24 @@ drawn while fewer than two are available.** A session remembers the view it was 
 returning to it shows that view rather than resetting to the conversation.
 
 **Around the input are two slot lists.** Above it is where the reader sees what the session is
-doing — the queue, jobs, subagents, todo, goal; below it the session's live facts — context
-occupancy, cache, rate, approval mode. Both are slot lists, and **an empty slot occupies no
-space**: with no contributions the dock and the status bar are not drawn at all.
+doing — the queue, jobs, subagents, todo, goal; below it the session's live facts — the context
+reading the deployment answered, and nothing that was not answered. Both are slot lists, and
+**an empty slot occupies no space**: with no contributions the dock and the status bar are not
+drawn at all.
+
+**A figure the deployment did not answer is not drawn.** The context reading is the
+`session-pressure` answer ([protocol](https://github.com/Astra-Lab-Group/eutopia/blob/master/docs/reference/protocol.md)
+§Context pressure), shown as the fraction of the window it states; a deployment that answers
+no reading shows no figure at all, and no placeholder stands in for it. The usage line is the
+`session-usage` answer (§Usage) — prompt, completion and cache-read tokens as the providers
+counted them, the number of compactions, and the output rate measured from the record's own
+timestamps. Each figure has its own source, and a deployment that answers none of them shows
+nothing for it: a total with no source is a claim about the deployment that nobody made.
+
+**A job's row is the `session-jobs` answer** ([protocol](https://github.com/Astra-Lab-Group/eutopia/blob/master/docs/reference/protocol.md)
+§Jobs): the jobs the session owns, read as they stand. A session that started none shows no
+jobs line at all — an ordinary conversation never grows a line for a capability it is not
+using — and a line saying "0 jobs" would be a claim about a state nobody reported.
 
 **The input's button groups are: attachments | text | reasoning effort and model | interrupt,
 steer, queue | send, cancel.** Interrupt, steer and queue are the input modes the protocol

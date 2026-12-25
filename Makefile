@@ -47,6 +47,9 @@ browser-check: browser-prereq
 	node test/browser/turn.mjs answer-race
 	node test/browser/turn.mjs network-recovery
 	node test/browser/turn.mjs version-facts
+	node test/browser/turn.mjs context-pressure
+	node test/browser/turn.mjs usage-totals
+	node test/browser/turn.mjs queue-status
 	node test/browser/turn.mjs fork-and-rewind
 	node test/browser/turn.mjs attachment-round-trip
 	node test/browser/turn.mjs attachment-cancel

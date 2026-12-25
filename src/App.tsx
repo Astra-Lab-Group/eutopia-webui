@@ -14,14 +14,22 @@ import {
   models,
   newSession,
   peer,
+  pressure,
   prompt,
+  queueState,
+  jobsState,
   rewind,
   selectModel,
   uploadAttachment,
+  usageTotals,
   type AttachmentReference,
   type ModelEntry,
   type Page,
+  type PressureReading,
+  type QueueState,
+  type JobsState,
   type SessionSummary,
+  type UsageTotals,
 } from "./api";
 import { subscribe, type RequestMessage, type StreamEvent } from "./stream";
 import { fold, latestTodo } from "./conversation";
@@ -321,7 +329,6 @@ export function App() {
   const shownItems = active !== null && loadedFor === active ? paged.conversation : [];
   const shownRequests = active !== null && loadedFor === active ? requests : [];
   const pendingRequest = shownRequests.length > 0;
-  const sessionContext = { session: active, items: shownItems, requests: shownRequests };
 
   // What this connection reached: the harness's own hello, as the server kept it. The surface
   // shows what it stated; a build that supplied no version shows as unknown rather than as an
@@ -334,6 +341,79 @@ export function App() {
   }, []);
 
   const versions = versionFacts(peerVersionFacts(peerFacts));
+
+  // The session's context pressure, as the deployment computes it (protocol.md §Context
+  // pressure). Re-read when the session changes and when its conversation grows — a reading
+  // taken before the last turn describes a surface that no longer exists. A deployment that
+  // answers nothing leaves this null, and the surface then shows no context figure at all.
+  const [pressureReading, setPressureReading] = useState<PressureReading | null>(null);
+  // What the session's calls cost (protocol.md §Usage), read alongside the pressure reading:
+  // both answer about the same session, and a turn changes both.
+  const [usageSummary, setUsageSummary] = useState<UsageTotals | null>(null);
+  // What is waiting in the session's inbox (protocol.md §Queue), read with the other two: all
+  // three answer about the same session, and a turn changes all three.
+  const [queueSummary, setQueueSummary] = useState<QueueState | null>(null);
+  // The background jobs the session owns (protocol.md §Jobs), read with the other three:
+  // all four answer about the same session, and a turn changes all four.
+  const [jobsSummary, setJobsSummary] = useState<JobsState | null>(null);
+  useEffect(() => {
+    if (!active) {
+      setJobsSummary(null);
+      return;
+    }
+    let live = true;
+    jobsState(active)
+      .then((r) => { if (live) setJobsSummary(r); })
+      .catch(() => { if (live) setJobsSummary(null); });
+    return () => { live = false; };
+  }, [active, shownItems.length]);
+  useEffect(() => {
+    if (!active) {
+      setQueueSummary(null);
+      return;
+    }
+    let live = true;
+    queueState(active)
+      .then((r) => { if (live) setQueueSummary(r); })
+      .catch(() => { if (live) setQueueSummary(null); });
+    return () => { live = false; };
+  }, [active, shownItems.length]);
+  useEffect(() => {
+    if (!active) {
+      setUsageSummary(null);
+      return;
+    }
+    let live = true;
+    usageTotals(active)
+      .then((r) => { if (live) setUsageSummary(r); })
+      .catch(() => { if (live) setUsageSummary(null); });
+    return () => { live = false; };
+  }, [active, shownItems.length]);
+  useEffect(() => {
+    if (!active) {
+      setPressureReading(null);
+      return;
+    }
+    let live = true;
+    pressure(active)
+      .then((r) => { if (live) setPressureReading(r); })
+      .catch(() => { if (live) setPressureReading(null); });
+    return () => { live = false; };
+  }, [active, shownItems.length]);
+
+  // The data the conversation's slots are given. The reading travels with it so a contribution
+  // can show it; a deployment that answered nothing carries null, and a contribution that
+  // shows nothing for null shows nothing — it must not substitute a number of its own.
+  const sessionContext = {
+    session: active,
+    items: shownItems,
+    requests: shownRequests,
+    pressure: pressureReading,
+    usage: usageSummary,
+    queue: queueSummary,
+    jobs: jobsSummary,
+  };
+
   const auxContributions = contributionsOf("topbar.aux");
 
   return (

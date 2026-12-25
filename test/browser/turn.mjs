@@ -90,13 +90,14 @@ function connect() {
       }
       if (process.env.BROWSER_TRACE && message.method?.startsWith('Network.')) {
         console.log(message.method, message.params?.request?.url ?? message.params?.url ?? '',
-          message.params?.response?.status ?? '', message.params?.errorText ?? '');
+          message.params?.response?.status ?? '', message.params?.errorText ?? '',
+          message.params?.request?.postData ?? '');
       }
       pending.get(message.id)?.(message);
     }
   });
   chrome.stdio[4].on('error', err => console.error('chrome pipe', err.message));
-  return (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
     const key = ++id;
     const timer = setTimeout(() => reject(Error(`No reply to ${method}`)), 15000);
     pending.set(key, ({ result, error }) => {
@@ -106,6 +107,7 @@ function connect() {
     });
     chrome.stdio[3].write(JSON.stringify({ id: key, method, params, sessionId }) + '\0');
   });
+  return send;
 }
 async function tab(cdp, url) {
   const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' });
@@ -368,6 +370,101 @@ async function versionFacts(cdp, url, page) {
   console.log('PASS version-facts');
 }
 
+// protocol.md §Context pressure: the status bar shows the reading the deployment computed, and
+// invents none. The harness states a window of 200000 (test/browser/harness.scm), so a real
+// deployment must answer a real reading here — a percentage that was not answered would be a
+// claim nobody made.
+async function contextPressure(cdp, url, page) {
+  const readShown = () => page.evaluate(`(() => {
+    const node = document.querySelector('[data-slot="conversation.status.pressure"]');
+    if (!node) return null;
+    const parts = (node.title || '').split(' of ');
+    return { text: node.innerText.trim(), fraction: Number(node.dataset.fraction), title: node.title,
+             surfaceTokens: Number(String(parts[0]).replace(' tokens', '')), limit: Number(parts[1]) };
+  })()`);
+  // An empty session still states a reading: the window is stated, and the surface it projects
+  // is whatever the record already carries. What matters is that the number is the deployment's.
+  await page.wait(`!!document.querySelector('[data-slot="conversation.status.pressure"]')`);
+  const before = await readShown();
+  assert.ok(before, 'the status bar shows no context reading');
+  assert.match(before.text, /% context$/, `the reading is not a percentage: ${JSON.stringify(before.text)}`);
+  assert.ok(Number.isFinite(before.fraction) && before.fraction >= 0, `the fraction is not a number: ${before.fraction}`);
+  assert.match(before.title, /of 200000 tokens$/, `the reading does not state the deployment's window: ${before.title}`);
+  await page.screenshot('context-pressure-before');
+
+  // What this asserts is that the reading the deployment computed is on the surface, with the
+  // window the deployment stated. The scripted model answers without a real model behind it,
+  // so the surface may not grow here; what must hold is that the reading stays the deployment's
+  // — present, with its own window — rather than one the interface kept or invented.
+  await page.submit('todo list this');
+  await page.wait(`!!document.querySelector('[data-slot="conversation.status.pressure"]')`);
+  const after = await readShown();
+  assert.ok(after, 'the reading disappeared after a turn');
+  assert.match(after.title, /of 200000 tokens$/, `the window changed under the reader: ${after.title}`);
+  assert.ok(Number.isFinite(after.fraction) && after.fraction >= 0,
+    `the reading is not a number after a turn: ${after.fraction}`);
+  await page.screenshot('context-pressure-after');
+  console.log('PASS context-pressure', JSON.stringify({ before, after }));
+}
+
+// protocol.md §Usage: the status bar shows what the session's calls cost, as the providers
+// counted. The scripted provider reports 1200 prompt / 340 completion / 900 cache-read on
+// every call (test/browser/harness.scm), so a turn with three model calls must sum to
+// 3600 / 1020 / 2700 — a total that is a real sum, not one call's numbers.
+async function usageTotals(cdp, url, page) {
+  const readUsage = () => page.evaluate(`(() => {
+    const node = document.querySelector('[data-slot="conversation.status.usage"]');
+    if (!node) return null;
+    return { text: node.innerText.trim(), title: node.title,
+             prompt: Number(node.dataset.prompt), completion: Number(node.dataset.completion),
+             cacheRead: node.dataset.cacheRead === undefined ? null : Number(node.dataset.cacheRead) };
+  })()`);
+  await page.wait(`!!document.querySelector('[data-slot="conversation.status.usage"]')`);
+  const before = await readUsage();
+  assert.ok(before, 'the status bar shows no usage line');
+  // A session with no calls yet answers zeroes — the honest total of nothing — and no cache
+  // figure, because no provider has counted one yet.
+  assert.equal(before.prompt, 0, `an empty session should total zero prompt, got ${before.prompt}`);
+  assert.equal(before.completion, 0, `an empty session should total zero completion, got ${before.completion}`);
+  assert.equal(before.cacheRead, 0, `an empty session should total zero cache-read, got ${before.cacheRead}`);
+  assert.match(before.text, /tokens$|cached$/, `the usage line is not a figure: ${JSON.stringify(before.text)}`);
+  await page.screenshot('usage-before');
+
+  // A turn makes the model call, and its provider reports what it cost. The totals must grow
+  // to the sum of every call — if the figure were one call's numbers, three calls would leave
+  // it at 1200 rather than 3600.
+  await page.submit('todo list this');
+  await page.wait(`!!document.querySelector('[data-slot="conversation.status.usage"]')`);
+  await page.wait(`(() => {
+    const node = document.querySelector('[data-slot="conversation.status.usage"]');
+    return node && Number(node.dataset.prompt) >= 3600;
+  })()`);
+  const after = await readUsage();
+  assert.equal(after.prompt, 3600, `prompt total is not the sum of the calls: ${after.prompt}`);
+  assert.equal(after.completion, 1020, `completion total is not the sum of the calls: ${after.completion}`);
+  assert.equal(after.cacheRead, 2700, `cache-read total is not the sum of the calls: ${after.cacheRead}`);
+  // The rate is the two numbers divided: 2700 of 3600 is 75%.
+  assert.match(after.text, /75% cached/, `the hit rate is not 2700/3600: ${JSON.stringify(after.text)}`);
+  assert.match(after.title, /2700 of 3600 prompt tokens from cache/, `the tooltip does not state the sums: ${after.title}`);
+  await page.screenshot('usage-after');
+  console.log('PASS usage-totals', JSON.stringify({ before, after }));
+}
+
+// protocol.md §Queue: what is waiting in the inbox, read as it stands. An empty queue draws
+// nothing — nothing is waiting, and a line saying so would be a claim about a state the
+// deployment did not report. The surface reads the same wire the assertion is about, so what
+// is checked here is the rule the contract states: nothing waiting is not drawn.
+async function queueStatus(cdp, url, page) {
+  const drawn = await page.evaluate(`!!document.querySelector('[data-slot="conversation.status.queue"]')`);
+  assert.equal(drawn, false, 'an empty queue must not be drawn');
+  // The status bar itself is there — the reading and the totals are — and the queue line is
+  // the one contribution that has nothing to say.
+  assert.equal(await page.evaluate(`!!document.querySelector('[data-slot="conversation.status.usage"]')`), true,
+    'the usage line should be present so the queue line is distinguishable from a missing status bar');
+  await page.screenshot('queue-empty');
+  console.log('PASS queue-status', JSON.stringify({ drawn }));
+}
+
 async function forkAndRewind(cdp, url, page) {
   const original = page.sid;
   await page.submit('branch first');
@@ -614,6 +711,9 @@ try {
     else if (scenario === 'answer-race') await answerRace(cdp, url, page);
     else if (scenario === 'network-recovery') await networkRecovery(cdp, url, page);
     else if (scenario === 'version-facts') await versionFacts(cdp, url, page);
+    else if (scenario === 'context-pressure') await contextPressure(cdp, url, page);
+    else if (scenario === 'usage-totals') await usageTotals(cdp, url, page);
+    else if (scenario === 'queue-status') await queueStatus(cdp, url, page);
     else if (scenario === 'fork-and-rewind') await forkAndRewind(cdp, url, page);
     else if (scenario === 'attachment-round-trip') await attachmentRoundTrip(cdp, url, page);
     else if (scenario === 'attachment-cancel') await attachmentCancel(cdp, url, page);
