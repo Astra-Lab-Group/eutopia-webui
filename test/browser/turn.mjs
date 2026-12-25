@@ -423,10 +423,11 @@ async function usageTotals(cdp, url, page) {
   const before = await readUsage();
   assert.ok(before, 'the status bar shows no usage line');
   // A session with no calls yet answers zeroes — the honest total of nothing — and no cache
-  // figure, because no provider has counted one yet.
+  // figure, because no provider has counted one yet (protocol.md §Usage: `cache-read` is
+  // present only when a provider reported one).
   assert.equal(before.prompt, 0, `an empty session should total zero prompt, got ${before.prompt}`);
   assert.equal(before.completion, 0, `an empty session should total zero completion, got ${before.completion}`);
-  assert.equal(before.cacheRead, 0, `an empty session should total zero cache-read, got ${before.cacheRead}`);
+  assert.equal(before.cacheRead, null, `an empty session should state no cache-read, got ${before.cacheRead}`);
   assert.match(before.text, /tokens$|cached$/, `the usage line is not a figure: ${JSON.stringify(before.text)}`);
   await page.screenshot('usage-before');
 
