@@ -211,6 +211,47 @@ export function TodoDock({ items }: { items: Record<string, unknown>[] }) {
 }
 
 /** The conversation view's own render: items, then the pending requests. */
+/**
+ * What the conversation pane receives: the conversation's own data, plus the page it is on.
+ *
+ * slots.md §conversation.view is the session's view ring — the conversation is one of its
+ * views, so this is a view like any other rather than a branch in the shell. The older-page
+ * control lives here because this is the pane that reaches the edge; `onLoadOlder` decides
+ * whether there is anything left to ask for.
+ */
+export interface ConversationPaneData extends ConversationData {
+  hasMore: boolean;
+  onLoadOlder: () => void;
+  error: string | null;
+}
+
+/** The conversation as one of the session's views. */
+export function ConversationPane({ data }: { data: ConversationPaneData }) {
+  return (
+    <div
+      data-kind="conversation"
+      style={{ flex: 1, overflow: "auto", padding: "var(--space-lg)", maxWidth: "var(--content-max-width)" }}
+      onScroll={(e) => {
+        // At the top: ask for the older page, if one exists. The handler decides whether
+        // there is any (App's loadOlder refuses when the page is already the oldest).
+        if (e.currentTarget.scrollTop === 0) data.onLoadOlder();
+      }}
+    >
+      {data.hasMore && (
+        <button data-action="load-older" className="u-btn-secondary" onClick={() => data.onLoadOlder()}>
+          Load earlier
+        </button>
+      )}
+      {data.error && (
+        <div role="alert" style={{ color: "var(--color-error)" }}>
+          {data.error}
+        </div>
+      )}
+      <ConversationView data={data} />
+    </div>
+  );
+}
+
 export function ConversationView({ data }: { data: ConversationData }) {
   return (
     <>

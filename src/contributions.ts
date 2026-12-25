@@ -17,6 +17,8 @@ import { PressureStatus } from "./pressure.ts";
 import { UsageStatus } from "./usage.ts";
 import { QueueStatus } from "./queue.ts";
 import { JobsStatus } from "./jobs.ts";
+import { ConversationPane, TrajectoryView, type ConversationPaneData } from "./ConversationView.tsx";
+import { AuditView } from "./AuditView.tsx";
 
 /** What a `main` page's render receives: the surface's context. */
 export interface MainData {
@@ -121,5 +123,38 @@ export function declareSurfaceContributions(): void {
     key: "jobs",
     kind: "view",
     render: (data) => createElement(JobsStatus, { jobs: data?.jobs }) as ReactNode,
+  });
+
+  // The session's view ring (slots.md §conversation.view): the conversation is one view, a
+  // trajectory ledger another, an audit a third. Each is a contribution of the same slot, so
+  // the bar that offers them is drawn from what is registered rather than from a list the
+  // shell keeps — a view this interface ships and one a plug-in adds are the same thing.
+  declareContribution<ConversationPaneData>({
+    slot: "conversation.view",
+    key: "conversation",
+    kind: "view",
+    title: "Conversation",
+    render: (data) => createElement(ConversationPane, { data }) as ReactNode,
+  });
+
+  // The trajectory ledger: the record's own entries, not the projection's view of them
+  // (protocol.md §Trajectory). It reads the ledger for the session it is given.
+  declareContribution<{ session: string | null }>({
+    slot: "conversation.view",
+    key: "trajectory",
+    kind: "view",
+    title: "Trajectory",
+    render: (data) => createElement(TrajectoryView, { session: data?.session ?? null }) as ReactNode,
+  });
+
+  // The audit view: the same ledger read for what a reader would check — who did what, when
+  // (webui.md §The audit view). A view is a contribution, so these two are not a list the
+  // shell keeps beside the conversation.
+  declareContribution<{ session: string | null }>({
+    slot: "conversation.view",
+    key: "audit",
+    kind: "view",
+    title: "Audit",
+    render: (data) => createElement(AuditView, { session: data?.session ?? null }) as ReactNode,
   });
 }

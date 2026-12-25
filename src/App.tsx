@@ -37,8 +37,7 @@ import { firstPage, olderPage, wantsMore, type Paged } from "./paging";
 import { declareSurface, contributionsOf, type Contribution } from "./slots";
 import { SlotView, KeyedSlotView } from "./slotview";
 import { declareSurfaceContributions } from "./contributions";
-import { ConversationView, PendingRequests, TodoDock, TrajectoryView } from "./ConversationView";
-import { AuditView } from "./AuditView";
+import { PendingRequests, TodoDock } from "./ConversationView";
 import { activeView, rememberView, showsViewBar, type ViewMemory } from "./views";
 import { dotState, peerVersionFacts, sessionState, versionFacts } from "./surface";
 import { groupByProject, affiliationOf, type Project } from "./projects";
@@ -49,15 +48,6 @@ declareSurface();
 // The interface's own pages are contributions like any other (slots.md §A contribution
 // fills one slot): the settings page is the `settings` key of `main`.
 declareSurfaceContributions();
-
-// The views a session has (slots.md §conversation.view is the session's view ring). The
-// conversation is one; a trajectory ledger is another, and the tab bar appears only while
-// two or more are available.
-const VIEWS = [
-  { key: "conversation", title: "Conversation" },
-  { key: "trajectory", title: "Trajectory" },
-  { key: "audit", title: "Audit" },
-];
 
 // The management entries the left rail's top group shows. A page may be declared before the
 // harness capability it manages exists; a page with nothing behind it says so.
@@ -380,7 +370,20 @@ export function App() {
     () => sessions.filter((s) => sessionState(s.state) === "archived"),
     [sessions],
   );
-  const currentView = activeView(VIEWS, active ? (sessionView[active] ?? views.current.get(active)) : undefined);
+  // The session's view ring is what is registered in `conversation.view` (slots.md): the
+  // conversation, a trajectory ledger, an audit — and a view a plug-in adds, the same way.
+  // The bar draws only while two or more are available.
+  const viewRingEntries = useMemo(
+    () =>
+      contributionsOf("conversation.view")
+        .filter((c) => typeof c.key === "string" && typeof c.title === "string")
+        .map((c) => ({ key: c.key as string, title: c.title as string })),
+    [],
+  );
+  const currentView = activeView(
+    viewRingEntries,
+    active ? (sessionView[active] ?? views.current.get(active)) : undefined,
+  );
   const chooseView = useCallback((key: string) => {
     if (!active) return;
     rememberView(views.current, active, key);
@@ -723,9 +726,9 @@ export function App() {
         <KeyedSlotView slot="main" slotKey={page} data={{ view: page, sessions, active, requests, models: modelList }} />
         {page === "conversation" && (
           <>
-            {showsViewBar(VIEWS) && (
+            {showsViewBar(viewRingEntries) && (
               <nav className="u-viewbar" data-slot="conversation.view" role="tablist">
-                {VIEWS.map((v) => (
+                {viewRingEntries.map((v) => (
                   <button
                     key={v.key}
                     role="tab"
@@ -740,38 +743,24 @@ export function App() {
                 ))}
               </nav>
             )}
-            {/* the view the session is on: the conversation, or the trajectory ledger */}
-            {currentView === "trajectory" ? (
-              <TrajectoryView session={active} />
-            ) : currentView === "audit" ? (
-              <AuditView session={active} />
-            ) : (
-              <div
-                data-kind="conversation"
-                style={{ flex: 1, overflow: "auto", padding: "var(--space-lg)", maxWidth: "var(--content-max-width)" }}
-                onScroll={(e) => {
-                  // At the top: ask for the older page, if one exists.
-                  if (e.currentTarget.scrollTop === 0 && wantsMore(paged)) void loadOlder();
-                }}
-              >
-                {paged.hasMore && (
-                  <button data-action="load-older" className="u-btn-secondary" onClick={() => void loadOlder()}>
-                    Load earlier
-                  </button>
-                )}
-                {error && <div role="alert" style={{ color: "var(--color-error)" }}>{error}</div>}
-                <ConversationView
-                  data={{
-                    session: active,
-                    items: shownItems,
-                    requests: shownRequests,
-                    onAnswered: (id) => setRequests((rs) => rs.filter((x) => x.id !== id)),
-                    onFork: (at) => void doFork(at),
-                    onRewind: (at, text) => void doRewind(at, text),
-                  }}
-                />
-              </div>
-            )}
+            {/* the view the session is on: whatever is registered for that key in
+                `conversation.view` — the ring is what is registered, so a view this interface
+                ships and one a plug-in adds are drawn the same way (slots.md) */}
+            <KeyedSlotView
+              slot="conversation.view"
+              slotKey={currentView}
+              data={{
+                session: active,
+                items: shownItems,
+                requests: shownRequests,
+                onAnswered: (id: string) => setRequests((rs) => rs.filter((x) => x.id !== id)),
+                onFork: (at: string) => void doFork(at),
+                onRewind: (at: string, text: string) => void doRewind(at, text),
+                hasMore: paged.hasMore,
+                onLoadOlder: () => void loadOlder(),
+                error,
+              }}
+            />
             {/* above the composer: the session's active work. The todo list is the newest
                 snapshot the stream carried (protocol.md §Updates) */}
             <div className="u-dock">
