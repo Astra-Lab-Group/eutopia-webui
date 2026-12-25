@@ -7,6 +7,8 @@ import { readingOf, type PressureReading } from "./pressure.ts";
 import { usageOf, type UsageTotals } from "./usage.ts";
 import { queueOf, type QueueState } from "./queue.ts";
 import { jobsOf, type JobsState } from "./jobs.ts";
+import { skillsOf, type SkillsCatalogue } from "./skills.ts";
+import { trajectoryOf, type TrajectoryPage } from "./trajectory.ts";
 
 
 export interface SessionSummary {
@@ -93,6 +95,20 @@ export function attach(session: string, cursor: string | null = null): Promise<P
 
 export function history(session: string, cursor: string | null = null): Promise<Page> {
   return rpc<Page>("session-history", cursor ? { session, cursor } : { session });
+}
+
+/**
+ * One page of the record's own entries (protocol.md §Trajectory) — the ledger, not the
+ * projection. `session-history` answers what the conversation shows; this answers what the
+ * record holds, including the kinds the projection passes over.
+ */
+export function trajectory(session: string, cursor: string | null = null): Promise<TrajectoryPage | null> {
+  return rpc<Record<string, unknown> | null>(
+    "session-trajectory",
+    cursor ? { session, cursor } : { session },
+  )
+    .then((raw) => trajectoryOf(raw))
+    .catch(() => null);
 }
 
 export function prompt(session: string, text: string, mode?: string, attachments: AttachmentReference[] = []): Promise<unknown> {
@@ -197,6 +213,16 @@ export interface ModelEntry {
 
 export function models(): Promise<ModelEntry[]> {
   return rpc<ModelEntry[]>("session-models", {});
+}
+
+/**
+ * The skills the deployment offers (protocol.md §Skills). The catalogue is the deployment's,
+ * not a session's, so the call takes no session.
+ */
+export function skillsCatalogue(): Promise<SkillsCatalogue | null> {
+  return rpc<Record<string, unknown> | null>("skills-catalogue", {})
+    .then((raw) => skillsOf(raw))
+    .catch(() => null);
 }
 
 /** One context pressure reading (protocol.md §Context pressure). */

@@ -6,8 +6,9 @@
 // actions are the protocol's own two operations: `session/fork` and `session/rewind`
 // (docs/reference/webui.md §Acting on a message).
 
-import { Fragment, useState } from "react";
-import { answer, downloadAttachment } from "./api";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import { answer, downloadAttachment, trajectory } from "./api";
+import { countsByKind, hiddenFromProjection, type TrajectoryPage } from "./trajectory";
 import { SlotView } from "./slotview";
 import type { Item } from "./conversation";
 import type { RequestMessage } from "./stream";
@@ -252,11 +253,95 @@ export function PendingRequests({ data }: { data: ConversationData }) {
   );
 }
 
-/** The trajectory ledger's view: a page skeleton until the ledger is projected. */
-export function TrajectoryView() {
+/**
+ * The trajectory ledger's view: the record's own entries, as `session-trajectory` answers them
+ * (protocol.md §Trajectory). It is the ledger behind the conversation — every entry the
+ * session wrote, including the kinds the projection passes over (`usage`, `todo`, `compact`,
+ * `plugin:…`) — so a surface that wants to see what was compacted or audit what the session
+ * did reads this, not the projection.
+ *
+ * It shows; it does not edit. A deployment that answers no page shows an empty ledger, not an
+ * invented one.
+ */
+export function TrajectoryView({ session }: { session: string | null }) {
+  const [page, setPage] = useState<TrajectoryPage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!session) {
+      setPage(null);
+      return;
+    }
+    setLoading(true);
+    try {
+      const answer = await trajectory(session);
+      setPage(answer);
+      setError(null);
+    } catch (e: unknown) {
+      setError(String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [session]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const entries = page?.items ?? [];
+  const counts = countsByKind(entries);
+
   return (
-    <div data-view="trajectory" style={{ padding: "var(--space-lg)", color: "var(--color-text-muted)" }}>
-      No trajectory ledger is projected yet.
+    <div data-view="trajectory" style={{ flex: 1, overflow: "auto", padding: "var(--space-lg)" }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: "var(--space-sm)", marginBottom: "var(--space-sm)" }}>
+        <h2 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>Trajectory</h2>
+        {entries.length > 0 && (
+          <span data-slot="trajectory.counts" style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-small)" }}>
+            {Object.entries(counts).map(([k, n]) => `${k} ×${n}`).join(" · ")}
+          </span>
+        )}
+        <button type="button" className="u-btn-secondary" data-action="trajectory-refresh" onClick={() => void load()}>
+          Refresh
+        </button>
+      </div>
+      {error && <div role="alert" style={{ color: "var(--color-error)" }}>{error}</div>}
+      {!error && !loading && entries.length === 0 && (
+        <div style={{ color: "var(--color-text-muted)" }}>This session's record holds no entry to show.</div>
+      )}
+      {entries.length > 0 && (
+        <ol data-slot="trajectory.entries" style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "var(--space-xs)" }}>
+          {entries.map((e) => (
+            <li
+              key={e.id}
+              data-entry-id={e.id}
+              data-entry-kind={e.kind}
+              data-entry-producer={e.producer}
+              style={{
+                display: "grid",
+                gridTemplateColumns: "11rem 8rem 7rem 1fr",
+                gap: "var(--space-sm)",
+                padding: "var(--space-xs) var(--space-sm)",
+                border: "1px solid var(--color-border)",
+                borderRadius: "var(--radius-sm)",
+                fontSize: "var(--font-size-small)",
+                opacity: hiddenFromProjection(e.kind) ? 0.75 : 1,
+              }}
+            >
+              <span style={{ color: "var(--color-text-muted)" }}>{new Date(e.time * 1000).toISOString().slice(11, 19)}</span>
+              <span data-field="kind" style={{ fontFamily: "var(--font-family-mono)" }}>{e.kind}</span>
+              <span data-field="producer" style={{ color: "var(--color-text-muted)" }}>{e.producer}</span>
+              <span data-field="content" style={{ overflowWrap: "anywhere" }}>
+                {e.content === undefined
+                  ? ""
+                  : typeof e.content === "string"
+                    ? e.content
+                    : JSON.stringify(e.content)}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   );
 }

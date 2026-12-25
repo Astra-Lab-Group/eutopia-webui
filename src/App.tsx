@@ -38,6 +38,7 @@ import { declareSurface, contributionsOf, type Contribution } from "./slots";
 import { SlotView, KeyedSlotView } from "./slotview";
 import { declareSurfaceContributions } from "./contributions";
 import { ConversationView, PendingRequests, TodoDock, TrajectoryView } from "./ConversationView";
+import { AuditView } from "./AuditView";
 import { activeView, rememberView, showsViewBar, type ViewMemory } from "./views";
 import { dotState, groupSessions, peerVersionFacts, sessionState, versionFacts } from "./surface";
 
@@ -53,6 +54,7 @@ declareSurfaceContributions();
 const VIEWS = [
   { key: "conversation", title: "Conversation" },
   { key: "trajectory", title: "Trajectory" },
+  { key: "audit", title: "Audit" },
 ];
 
 // The management entries the left rail's top group shows. A page may be declared before the
@@ -600,7 +602,9 @@ export function App() {
             )}
             {/* the view the session is on: the conversation, or the trajectory ledger */}
             {currentView === "trajectory" ? (
-              <TrajectoryView />
+              <TrajectoryView session={active} />
+            ) : currentView === "audit" ? (
+              <AuditView session={active} />
             ) : (
               <div
                 data-kind="conversation"
@@ -761,7 +765,9 @@ export function App() {
             </div>
           </>
         )}
-        {page !== "conversation" && page !== "settings" && <ManagementPage page={page} />}
+        {page !== "conversation" && page !== "settings" && !contributionsOf("main").some((c) => c.key === page) && (
+          <ManagementPage page={page} />
+        )}
       </main>
       {rightOpen && (
         <aside className="u-rightrail" data-navigation="right">

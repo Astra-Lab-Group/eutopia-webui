@@ -9,6 +9,8 @@
 import { createElement, type ReactNode } from "react";
 import { declareContribution } from "./slots.ts";
 import { SettingsView } from "./Settings.tsx";
+import { ComponentsView } from "./ComponentsView.tsx";
+import { SkillsView } from "./SkillsView.tsx";
 import { PressureStatus } from "./pressure.ts";
 import { UsageStatus } from "./usage.ts";
 import { QueueStatus } from "./queue.ts";
@@ -35,6 +37,27 @@ export function declareSurfaceContributions(): void {
     kind: "page",
     title: "Settings",
     render: () => createElement(SettingsView) as ReactNode,
+  });
+
+  // The components page: the roster of what the deployment configures, read from
+  // `config/describe` (protocol.md §Configuration). A management page is a key of `main`
+  // (webui.md §A management page is a key of `main`), so it is a contribution like settings.
+  declareContribution<MainData>({
+    slot: "main",
+    key: "components",
+    kind: "page",
+    title: "Components",
+    render: () => createElement(ComponentsView) as ReactNode,
+  });
+
+  // The skills page: the catalogue the deployment offers, read from `skills-catalogue`
+  // (protocol.md §Skills). It shows; loading a skill is the model's own tool.
+  declareContribution<MainData>({
+    slot: "main",
+    key: "skills",
+    kind: "page",
+    title: "Skills",
+    render: () => createElement(SkillsView) as ReactNode,
   });
 
   // The context reading in the status bar. It is a contribution like any other rather than a

@@ -246,6 +246,23 @@ audit view are others, contributed through `conversation.view`; **the view tab b
 drawn while fewer than two are available.** A session remembers the view it was left on, so
 returning to it shows that view rather than resetting to the conversation.
 
+**The trajectory view reads the record, and the conversation view reads the projection.** They
+are two readings of one session, not two copies of it. The trajectory lists every entry the
+record holds — its time, its kind, and who wrote it — including the kinds the conversation
+passes over (`usage`, `todo`, `compact`, `plugin:…`), because that is what the record holds
+(protocol.md §Trajectory). What was compacted away is gone from the conversation and still
+here, so a reader who wants to see it reads this view.
+
+**The audit view narrows the same page to what a reader would verify.** `session.md
+§Compaction` says an operation needing the full history — an audit, a rewind — reads every
+record, not the projection; the audit view is that reading, narrowed to the facts worth
+checking: a call that was refused, a compaction and how many positions it replaced, what a
+call cost, and the state a component recorded under its own namespace. **Both views read one
+source**, so they cannot disagree about what the record holds.
+
+**Neither view edits.** They show what the record holds and let the reader look again; an
+empty record shows an empty view, and nothing is drawn to fill it.
+
 **Around the input are two slot lists.** Above it is where the reader sees what the session is
 doing — the queue, jobs, subagents, todo, goal; below it the session's live facts — the context
 reading the deployment answered, and nothing that was not answered. Both are slot lists, and
@@ -279,6 +296,19 @@ collapses before the centre gives up any width.
 harness capability it manages does: **a page with nothing behind it says so, and shows no
 number and no state the protocol did not give.** When the protocol carries the capability, the
 page is filled in.
+
+**The components page is the roster of what the deployment configures.** It reads the same
+`config/describe` answer the settings page reads ([Configuration](https://github.com/Astra-Lab-Group/eutopia/blob/master/docs/reference/configuration.md))
+and lists the components by id with the fields each is configured by. It shows; it does not
+edit — editing is the settings page's. A credential field is shown as set or unset, never as
+its value, the same rule the settings page follows. A deployment that configures no component
+shows an empty roster, not an invented one.
+
+**The skills page is the catalogue the deployment offers.** It reads `skills-catalogue`
+([protocol](https://github.com/Astra-Lab-Group/eutopia/blob/master/docs/reference/protocol.md)
+§Skills) and lists the skills by name with the summary the model reads before deciding. It
+shows; it does not load or edit — loading a skill is the model's own `skill` tool. A
+deployment that offers no skill shows an empty catalogue, not an invented one.
 
 ## What this component does not decide
 
