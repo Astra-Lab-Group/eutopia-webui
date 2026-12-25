@@ -334,6 +334,13 @@ different facts**, and the page says which is which: a server the deployment nam
 connect has not run is one it has not reached, not one it lacks. A deployment that declares
 no server shows an empty roster, not an invented one.
 
+**The scheduled jobs page is the schedules the deployment declares.** It reads `schedule-list`
+(protocol.md §Schedules) and lists each schedule by when it is due and the work it starts. A
+schedule knows when, not what — it carries the work's names and no procedure — so the page
+shows what the deployment declared, not what has run. It shows; a schedule is a value in the
+composition. A deployment that declares no schedule shows an empty roster, not an invented
+one.
+
 ## What this component does not decide
 
 It does not decide which instance, model or identity a session uses — those are values the

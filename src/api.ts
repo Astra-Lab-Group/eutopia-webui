@@ -11,6 +11,7 @@ import { skillsOf, type SkillsCatalogue } from "./skills.ts";
 import { trajectoryOf, type TrajectoryPage } from "./trajectory.ts";
 import { mcpServersOf, type McpServers } from "./mcp.ts";
 import { createdProjectOf, projectsOf, type Project } from "./projects.ts";
+import { schedulesOf, type ScheduleList } from "./schedules.ts";
 
 
 export interface SessionSummary {
@@ -261,6 +262,16 @@ export function projectCreate(name: string, description?: string): Promise<Proje
  */
 export function projectMove(session: string, project: string | null = null): Promise<unknown> {
   return rpc("project-move", project ? { session, project } : { session, project: "" });
+}
+
+/**
+ * The schedules the deployment declares (protocol.md §Schedules). A schedule knows when, not
+ * what: it carries the work's names and no procedure.
+ */
+export function scheduleList(): Promise<ScheduleList | null> {
+  return rpc<Record<string, unknown> | null>("schedule-list", {})
+    .then((raw) => schedulesOf(raw))
+    .catch(() => null);
 }
 
 /** One context pressure reading (protocol.md §Context pressure). */

@@ -12,6 +12,7 @@ import { SettingsView } from "./Settings.tsx";
 import { ComponentsView } from "./ComponentsView.tsx";
 import { SkillsView } from "./SkillsView.tsx";
 import { McpView } from "./McpView.tsx";
+import { SchedulesView } from "./SchedulesView.tsx";
 import { PressureStatus } from "./pressure.ts";
 import { UsageStatus } from "./usage.ts";
 import { QueueStatus } from "./queue.ts";
@@ -69,6 +70,16 @@ export function declareSurfaceContributions(): void {
     kind: "page",
     title: "MCP",
     render: () => createElement(McpView) as ReactNode,
+  });
+
+  // The scheduled jobs page: the schedules the deployment declares, read from
+  // `schedule-list` (protocol.md §Schedules). A schedule is a value in the composition.
+  declareContribution<MainData>({
+    slot: "main",
+    key: "schedules",
+    kind: "page",
+    title: "Scheduled jobs",
+    render: () => createElement(SchedulesView) as ReactNode,
   });
 
   // The context reading in the status bar. It is a contribution like any other rather than a
