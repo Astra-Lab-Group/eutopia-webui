@@ -139,7 +139,38 @@ pre,
 
 /* A control grows to its own content height, never to the panel it sits in: a sidebar is
    a column of rows. Width still follows its track, so a row fills the rail. */
-.u-sidebar button, .u-sidebar .u-btn-primary, .u-sidebar .u-btn-secondary,
+.u-sidebar button, .u-sidebar /* webui.md §Settings: the settings surface is navigated, not scrolled. On a wide viewport
+   the navigation is a column beside the section; on a narrow one it becomes a horizontal
+   strip above the content rather than a column beside it, and it scrolls rather than wraps —
+   a fold of buttons would push the form below the fold. */
+.u-settings-body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-lg);
+}
+
+.u-settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  flex: 0 0 auto;
+}
+
+@media (max-width: 767px) {
+  .u-settings-body {
+    flex-direction: column;
+    gap: var(--space-md);
+  }
+
+  .u-settings-nav {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+}
+
+.u-btn-primary, .u-sidebar .u-btn-secondary,
 .u-sidebar .u-btn-danger, .u-sidebar .u-nav-item, .u-sidebar .u-session-row {
   flex: 0 0 auto; align-self: stretch; width: 100%; }
 

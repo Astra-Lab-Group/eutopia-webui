@@ -8,7 +8,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { configDescribe, configSet } from "./api";
-import { describeConfig, isCredentialField, type ConfigSection, type DescribedComponent } from "./config";
+import {
+  describeConfig,
+  hashForSection,
+  isCredentialField,
+  sectionFromHash,
+  type ConfigSection,
+  type DescribedComponent,
+} from "./config";
 import { draftState, planDrafts, seedDrafts, type Drafts } from "./drafts";
 import { SlotView } from "./slotview";
 
@@ -137,9 +144,34 @@ export function SettingsView() {
   }, [load]);
 
   const sections = describeConfig(described);
+
+  // A section is addressable: the hash names it, so a link to a section opens it and a
+  // bookmarked one comes back to it (webui.md §Settings). The URL is read when the sections
+  // arrive — before that there is nothing to validate it against — and written when a reader
+  // picks a section, so the address always says which one is showing.
+  const named = sectionFromHash(window.location.hash);
   useEffect(() => {
-    if (sections.length > 0 && !sections.some((s) => s.id === active)) setActive(sections[0].id);
-  }, [sections, active]);
+    if (sections.length === 0) return;
+    if (named && sections.some((s) => s.id === named)) setActive(named);
+    else if (!sections.some((s) => s.id === active)) setActive(sections[0].id);
+  }, [sections, named, active]);
+
+  // A reader who edits the address, or steps back to one, follows it.
+  useEffect(() => {
+    const follow = () => {
+      const next = sectionFromHash(window.location.hash);
+      if (next) setActive(next);
+    };
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
+
+  const pick = useCallback((id: string) => {
+    setActive(id);
+    if (window.location.hash !== hashForSection(id)) {
+      window.history.replaceState(null, "", hashForSection(id));
+    }
+  }, []);
 
   const shown = sections.find((s) => s.id === active);
 
@@ -153,7 +185,8 @@ export function SettingsView() {
         <div style={{ color: "var(--color-text-muted)" }}>No deployment configuration to show.</div>
       )}
       {sections.length > 0 && (
-        <nav data-slot="settings.nav" style={{ display: "flex", gap: "var(--space-sm)", margin: "var(--space-md) 0" }}>
+        <div className="u-settings-body">
+        <nav data-slot="settings.nav" className="u-settings-nav">
           {sections.map((section) => (
             <button
               key={section.id}
@@ -161,14 +194,15 @@ export function SettingsView() {
               data-action="settings-section"
               data-section={section.id}
               className={section.id === active ? "u-btn-primary" : "u-btn-secondary"}
-              onClick={() => setActive(section.id)}
+              onClick={() => pick(section.id)}
             >
               {section.id}
             </button>
           ))}
         </nav>
+        {shown && <SectionForm key={shown.id} section={shown} onChanged={() => void load()} />}
+        </div>
       )}
-      {shown && <SectionForm key={shown.id} section={shown} onChanged={() => void load()} />}
     </div>
   );
 }

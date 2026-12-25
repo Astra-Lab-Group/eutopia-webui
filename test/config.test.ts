@@ -2,7 +2,14 @@
 // docs/reference/webui.md §Settings show the deployment's configuration.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { describeConfig, describeSections, credentialFields, fieldEditable } from "../src/config.ts";
+import {
+  describeConfig,
+  describeSections,
+  credentialFields,
+  fieldEditable,
+  sectionFromHash,
+  hashForSection,
+} from "../src/config.ts";
 
 // What config/describe answers: one entry per configured component.
 const described = [
@@ -60,4 +67,30 @@ test("a field is editable over the contract — one component, one field, one va
 test("an empty describe is no section, not an invented one", () => {
   assert.deepEqual(describeSections([]), []);
   assert.deepEqual(describeSections(null), []);
+});
+
+// webui.md §Settings: a section is addressable — the hash names it, so a link opens that
+// section and a bookmarked one comes back to it. The address is a name and nothing else:
+// an empty hash, a fragment that is not a bare name, or one the deployment does not have
+// names no section at all, and the surface then picks its own first section.
+test("the hash names the section it says", () => {
+  assert.equal(sectionFromHash("#llm"), "llm");
+  assert.equal(sectionFromHash("#tool-terminal"), "tool-terminal");
+  // a fragment that is not a bare name is not a section name
+  assert.equal(sectionFromHash("#"), "");
+  assert.equal(sectionFromHash(""), "");
+  assert.equal(sectionFromHash("#a b"), "");
+  assert.equal(sectionFromHash("#llm?x=1"), "");
+  assert.equal(sectionFromHash("#../secrets"), "");
+});
+
+test("a section's address names that section back", () => {
+  for (const id of ["llm", "tool-terminal", "session-persistence", "a.b_c-1"]) {
+    assert.equal(sectionFromHash(hashForSection(id)), id);
+  }
+});
+
+test("hashForSection writes the name the hash carries", () => {
+  assert.equal(hashForSection("llm"), "#llm");
+  assert.equal(hashForSection(""), "#");
 });

@@ -91,6 +91,23 @@ export function credentialFields(
   return out;
 }
 
+/**
+ * The section a URL names, or `""` when it names none.
+ *
+ * webui.md §Settings: a section is addressable — the hash names it, so a link to a section
+ * opens it. An empty hash, or one that is not a bare name, names nothing: the surface then
+ * picks its own first section rather than pretending to know which one was meant.
+ */
+export function sectionFromHash(hash: string): string {
+  const raw = hash.startsWith("#") ? hash.slice(1) : hash;
+  return /^[A-Za-z0-9._-]+$/.test(raw) ? raw : "";
+}
+
+/** The hash that addresses section ID. */
+export function hashForSection(id: string): string {
+  return `#${id}`;
+}
+
 /** The `config/set` params for one field of one component: the contract's own names. */
 export function fieldEditable(
   component: string,
