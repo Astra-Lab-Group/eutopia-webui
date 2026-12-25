@@ -9,6 +9,7 @@ import { queueOf, type QueueState } from "./queue.ts";
 import { jobsOf, type JobsState } from "./jobs.ts";
 import { skillsOf, type SkillsCatalogue } from "./skills.ts";
 import { trajectoryOf, type TrajectoryPage } from "./trajectory.ts";
+import { mcpServersOf, type McpServers } from "./mcp.ts";
 
 
 export interface SessionSummary {
@@ -222,6 +223,16 @@ export function models(): Promise<ModelEntry[]> {
 export function skillsCatalogue(): Promise<SkillsCatalogue | null> {
   return rpc<Record<string, unknown> | null>("skills-catalogue", {})
     .then((raw) => skillsOf(raw))
+    .catch(() => null);
+}
+
+/**
+ * The MCP servers the deployment declares (protocol.md §MCP servers). Declared and connected
+ * are two different facts: `connected` says which of the declared servers are live.
+ */
+export function mcpServers(): Promise<McpServers | null> {
+  return rpc<Record<string, unknown> | null>("mcp-servers", {})
+    .then((raw) => mcpServersOf(raw))
     .catch(() => null);
 }
 

@@ -310,6 +310,13 @@ shows an empty roster, not an invented one.
 shows; it does not load or edit — loading a skill is the model's own `skill` tool. A
 deployment that offers no skill shows an empty catalogue, not an invented one.
 
+**The MCP page is the servers the deployment declares.** It reads `mcp-servers` (protocol.md
+§MCP servers) and lists each server by the name its tools are namespaced under, with its
+transport, what it offers, and whether it is connected. **Declared and connected are two
+different facts**, and the page says which is which: a server the deployment names but whose
+connect has not run is one it has not reached, not one it lacks. A deployment that declares
+no server shows an empty roster, not an invented one.
+
 ## What this component does not decide
 
 It does not decide which instance, model or identity a session uses — those are values the
