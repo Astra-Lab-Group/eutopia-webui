@@ -10,6 +10,7 @@ import { jobsOf, type JobsState } from "./jobs.ts";
 import { skillsOf, type SkillsCatalogue } from "./skills.ts";
 import { trajectoryOf, type TrajectoryPage } from "./trajectory.ts";
 import { mcpServersOf, type McpServers } from "./mcp.ts";
+import { createdProjectOf, projectsOf, type Project } from "./projects.ts";
 
 
 export interface SessionSummary {
@@ -234,6 +235,32 @@ export function mcpServers(): Promise<McpServers | null> {
   return rpc<Record<string, unknown> | null>("mcp-servers", {})
     .then((raw) => mcpServersOf(raw))
     .catch(() => null);
+}
+
+/**
+ * The projects this deployment holds (protocol.md §Projects). A project is an entity of its
+ * own; a session belongs to one by a relation.
+ */
+export function projectList(): Promise<{ items: Project[] } | null> {
+  return rpc<Record<string, unknown> | null>("project-list", {})
+    .then((raw) => projectsOf(raw))
+    .catch(() => null);
+}
+
+/** Make a project. A name already taken is refused by the deployment, not overwritten. */
+export function projectCreate(name: string, description?: string): Promise<Project | null> {
+  return rpc<Record<string, unknown> | null>("project-create",
+    description ? { name, description } : { name })
+    .then((raw) => createdProjectOf(raw))
+    .catch(() => null);
+}
+
+/**
+ * Put a session in a project, or in none (protocol.md §Projects). The affiliation is the
+ * caller's act: nothing about the session's record changes, because it is not in the record.
+ */
+export function projectMove(session: string, project: string | null = null): Promise<unknown> {
+  return rpc("project-move", project ? { session, project } : { session, project: "" });
 }
 
 /** One context pressure reading (protocol.md §Context pressure). */

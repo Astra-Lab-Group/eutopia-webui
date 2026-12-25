@@ -40,7 +40,9 @@ import { declareSurfaceContributions } from "./contributions";
 import { ConversationView, PendingRequests, TodoDock, TrajectoryView } from "./ConversationView";
 import { AuditView } from "./AuditView";
 import { activeView, rememberView, showsViewBar, type ViewMemory } from "./views";
-import { dotState, groupSessions, peerVersionFacts, sessionState, versionFacts } from "./surface";
+import { dotState, peerVersionFacts, sessionState, versionFacts } from "./surface";
+import { groupByProject, affiliationOf, type Project } from "./projects";
+import { projectCreate, projectList, projectMove } from "./api";
 
 // The places this surface announces; a contribution fills one.
 declareSurface();
@@ -101,6 +103,14 @@ function ManagementPage({ page }: { page: string }) {
 
 export function App() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  // The projects the deployment holds (protocol.md §Projects). A session belongs to one by a
+  // relation; the roster is what the list is grouped by.
+  const [projects, setProjects] = useState<Project[]>([]);
+  // Which session's affiliation menu is open, if any (protocol.md §Projects: moving is the
+  // caller's act, so a reader names the session and the project it should belong to).
+  const [moveMenuFor, setMoveMenuFor] = useState<string | null>(null);
+  // A project name being typed: a project must exist before a session can belong to it.
+  const [newProject, setNewProject] = useState<string>("");
   const [active, setActive] = useState<string | null>(null);
   const [requests, setRequests] = useState<RequestMessage[]>([]);
   const [draft, setDraft] = useState("");
@@ -122,6 +132,9 @@ export function App() {
     listSessions()
       .then((s) => setSessions(s))
       .catch((e: unknown) => setError(String(e)));
+    projectList()
+      .then((r) => setProjects(r?.items ?? []))
+      .catch(() => setProjects([]));
     models()
       .then((ms) => setModelList(Array.isArray(ms) ? ms : []))
       .catch(() => setModelList([]));
@@ -212,6 +225,47 @@ export function App() {
       setError(String(e));
     }
   }, [active, paged]);
+
+  // A session opened in a project belongs to it from the start (protocol.md §Projects:
+  // `session-new` may carry a project). Opening it and moving it are two calls because the
+  // affiliation is not in the record the session is opened with.
+  const startNewIn = useCallback(async (project: string | null) => {
+    try {
+      const opened = await newSession();
+      if (opened.session) {
+        if (project) await projectMove(opened.session, project);
+        await select(opened.session);
+        listSessions().then(setSessions).catch(() => {});
+      }
+    } catch (e: unknown) {
+      setError(String(e));
+    }
+  }, [select]);
+
+  const moveTo = useCallback(async (session: string, project: string | null) => {
+    try {
+      await projectMove(session, project);
+      setMoveMenuFor(null);
+      listSessions().then(setSessions).catch(() => {});
+    } catch (e: unknown) {
+      setError(String(e));
+    }
+  }, []);
+
+  const addProject = useCallback(async () => {
+    const name = newProject.trim();
+    if (!name) return;
+    try {
+      const made = await projectCreate(name);
+      if (made) {
+        setNewProject("");
+        const r = await projectList();
+        setProjects(r?.items ?? []);
+      }
+    } catch (e: unknown) {
+      setError(String(e));
+    }
+  }, [newProject]);
 
   const startNew = useCallback(async () => {
     try {
@@ -314,7 +368,13 @@ export function App() {
     () => sessions.filter((s) => sessionState(s.state) !== "archived"),
     [sessions],
   );
-  const groups = useMemo(() => groupSessions(live as Array<SessionSummary & { project?: string }>), [live]);
+  // The list is grouped by the project each session belongs to, and a session that belongs to
+  // none is drawn in its own group rather than dropped (protocol.md §Projects: none is a real
+  // affiliation).
+  const groups = useMemo(
+    () => groupByProject(live as Array<SessionSummary & { project?: unknown }>, projects),
+    [live, projects],
+  );
   const [showArchived, setShowArchived] = useState(false);
   const archived = useMemo(
     () => sessions.filter((s) => sessionState(s.state) === "archived"),
@@ -488,11 +548,49 @@ export function App() {
         >
           New session
         </button>
+        {/* A project must exist before a session can belong to one (protocol.md §Projects),
+            so the rail carries the one control that makes one. */}
+        <div data-slot="sidebar.projects" style={{ display: "flex", gap: "var(--space-xs)", margin: "var(--space-xs) 0" }}>
+          <input
+            data-field="new-project-name"
+            aria-label="New project name"
+            placeholder="New project"
+            value={newProject}
+            onChange={(e) => setNewProject(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") void addProject(); }}
+            style={{ flex: 1, minWidth: 0 }}
+          />
+          <button
+            data-action="create-project"
+            className="u-btn-secondary"
+            disabled={newProject.trim() === ""}
+            onClick={() => void addProject()}
+          >
+            Add
+          </button>
+        </div>
         {/* the session list: the middle of the rail, grouped, with a state dot per row */}
         <div className="u-session-list" role="list">
           {groups.map((group) => (
             <div key={group.key} data-group={group.key}>
-              <div className="u-group-title">{group.title}</div>
+              <div className="u-group-title" style={{ display: "flex", alignItems: "baseline", gap: "var(--space-xs)" }}>
+                <span>{group.title}</span>
+                {/* a session opened here belongs to this project from the start
+                    (protocol.md §Projects) */}
+                {group.key !== "none" && (
+                  <button
+                    data-action="new-session-in-project"
+                    data-project={group.key.replace(/^project:/, "")}
+                    className="u-btn-secondary"
+                    aria-label={`New session in ${group.title}`}
+                    title={`New session in ${group.title}`}
+                    onClick={() => void startNewIn(group.key.replace(/^project:/, ""))}
+                    style={{ fontSize: "var(--font-size-small)", padding: "0 4px" }}
+                  >
+                    +
+                  </button>
+                )}
+              </div>
               <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
                 {group.sessions.map((s) => (
                   <li key={s.id} data-slot="sidebar.session">
@@ -507,7 +605,49 @@ export function App() {
                       />
                       {sessionLabel(s.title, s.id)}
                     </button>
+                    {/* the row's own menu: a session is moved from the row it is listed in
+                        (protocol.md §Projects: moving is the caller's act) */}
+                    <button
+                      data-action="session-menu"
+                      data-session={s.id}
+                      aria-haspopup="menu"
+                      aria-expanded={moveMenuFor === s.id}
+                      aria-label="Session menu"
+                      className="u-btn-secondary"
+                      onClick={() => setMoveMenuFor(moveMenuFor === s.id ? null : s.id)}
+                    >
+                      ⋯
+                    </button>
                     <SlotView slot="sidebar.session" data={s} />
+                    {moveMenuFor === s.id && (
+                      <div data-menu="session-affiliation" role="menu" style={{ display: "grid", gap: "2px", padding: "var(--space-xs) 0" }}>
+                        <span style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-small)" }}>
+                          belongs to {affiliationOf((s as { project?: unknown }).project)?.name ?? "no project"}
+                        </span>
+                        {projects.map((p) => (
+                          <button
+                            key={p.id}
+                            role="menuitem"
+                            data-action="move-to-project"
+                            data-session={s.id}
+                            data-project={p.id}
+                            className="u-nav-item"
+                            onClick={() => void moveTo(s.id, p.id)}
+                          >
+                            Move to {p.name}
+                          </button>
+                        ))}
+                        <button
+                          role="menuitem"
+                          data-action="move-to-no-project"
+                          data-session={s.id}
+                          className="u-nav-item"
+                          onClick={() => void moveTo(s.id, null)}
+                        >
+                          Move to no project
+                        </button>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>

@@ -232,10 +232,27 @@ middle is the tab strip, occupying the centre's own width, the span the conversa
 when both rails are open. A tab is a session plus the view it is on.
 
 **The left rail has three groups.** The top group holds the management entries — components,
-MCP, skills, scheduled jobs; the middle is the session list, grouped by project or workspace,
-one state dot per row; the bottom is settings and the connection facts — the backend, its
-version, and the state its machine reports. A collapsed rail keeps a narrow icon column rather
-than disappearing.
+MCP, skills, scheduled jobs; the middle is the session list, grouped by the project each
+session belongs to, one state dot per row; the bottom is settings and the connection facts —
+the backend, its version, and the state its machine reports. A collapsed rail keeps a narrow
+icon column rather than disappearing.
+
+**The session list is grouped by the project a session belongs to, and a session that belongs
+to none is still listed.** None is a real affiliation
+([protocol](https://github.com/Astra-Lab-Group/eutopia/blob/master/docs/reference/protocol.md)
+§Projects), not a missing value to guess about, so it is drawn as its own group rather than
+dropped or filed under a project. A project with no session draws no heading: an empty group
+is not information.
+
+**A session is moved from the row it is listed in.** The row's menu names the projects the
+deployment holds and lets a reader move the session to one of them, or to none. Moving is the
+caller's act — the session's record does not change, because the affiliation is not in the
+record — so the list is re-read after a move rather than the row being edited in place.
+
+**A project is made before a session can belong to one.** The rail carries one control for
+making one: a name, and the button that creates it. Opening a session in a project is the
+group heading's own control, so a reader who is looking at a project can add work to it
+without a second trip; a session opened there belongs to the project from the start.
 
 **A state dot says something the stream carried.** Working, idle, archived and blank are the
 protocol's session states; **needs input** is the interface's own reading of an unanswered
