@@ -24,12 +24,12 @@ import {
   type SessionSummary,
 } from "./api";
 import { subscribe, type RequestMessage, type StreamEvent } from "./stream";
-import { fold } from "./conversation";
+import { fold, latestTodo } from "./conversation";
 import { firstPage, olderPage, wantsMore, type Paged } from "./paging";
 import { declareSurface, contributionsOf, type Contribution } from "./slots";
 import { SlotView, KeyedSlotView } from "./slotview";
 import { declareSurfaceContributions } from "./contributions";
-import { ConversationView, PendingRequests, TrajectoryView } from "./ConversationView";
+import { ConversationView, PendingRequests, TodoDock, TrajectoryView } from "./ConversationView";
 import { activeView, rememberView, showsViewBar, type ViewMemory } from "./views";
 import { dotState, groupSessions, peerVersionFacts, sessionState, versionFacts } from "./surface";
 
@@ -548,8 +548,10 @@ export function App() {
                 />
               </div>
             )}
-            {/* above the composer: the session's active work (queued, jobs, subagents, todo, goal) */}
+            {/* above the composer: the session's active work. The todo list is the newest
+                snapshot the stream carried (protocol.md §Updates) */}
             <div className="u-dock">
+              <TodoDock items={latestTodo(shownItems)?.items ?? []} />
               <SlotView slot="conversation.dock" data={sessionContext} />
             </div>
             {/* the pending requests stay anchored to the conversation's edge, so scrolling

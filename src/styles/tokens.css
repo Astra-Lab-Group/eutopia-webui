@@ -179,6 +179,13 @@ pre,
 .u-pending { display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--space-sm) var(--space-md);
   border-top: 1px solid var(--color-border); }
 
+/* The todo list in the dock: the newest snapshot, whole. A status is shown as written; an
+   item that named none has no status chip at all. */
+.u-todo { padding: var(--space-sm) var(--space-md); border-top: 1px solid var(--color-border);
+  font-size: var(--font-size-small); }
+.u-todo-status { display: inline-block; min-width: 5rem; margin-right: var(--space-sm);
+  color: var(--color-text-muted); }
+
 /* A message's action row is revealed on hover or focus and holds its place either way, so a
    streamed answer does not make the conversation jump when a turn ends. */
 .u-message-actions { display: flex; gap: var(--space-sm); margin-top: var(--space-sm);

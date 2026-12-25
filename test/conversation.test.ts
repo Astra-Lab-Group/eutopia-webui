@@ -2,7 +2,7 @@
 // seq; a message is delta; `done` is the terminating marker.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendMessage, fold, fromPage } from "../src/conversation.ts";
+import { appendMessage, fold, fromPage, latestTodo } from "../src/conversation.ts";
 
 test("a delta continues the message it belongs to", () => {
   let c = fold([], [
@@ -53,4 +53,36 @@ test("a history page becomes the conversation's base", () => {
   ]);
   assert.equal(c.length, 2);
   assert.equal(c[0].seq, 1);
+});
+
+// protocol.md §Updates: a `todo` update carries the whole list, not a change to it. The
+// record keeps snapshots and the last write wins, so the newest one is the list.
+test("a todo update carries the whole list and the newest one is the list", () => {
+  const c = fold([], [
+    { seq: 1, kind: "todo", items: [{ id: "a", status: "completed" }, { id: "b" }] },
+    { seq: 2, kind: "message", text: "working", messageId: "m1" },
+    { seq: 3, kind: "todo", items: [{ id: "c" }] },
+  ]).conversation;
+  const todo = latestTodo(c);
+  assert.ok(todo);
+  assert.equal(todo.seq, 3);
+  assert.deepEqual(todo.items, [{ id: "c" }]);
+});
+
+// An item names a status or names none: the fold carries the items as they came, and adds
+// no status to the one that named none.
+test("a todo item that names no status keeps none", () => {
+  const c = fold([], [
+    { seq: 1, kind: "todo", items: [{ id: "a", status: "in_progress" }, { id: "b" }] },
+  ]).conversation;
+  const items = latestTodo(c)?.items ?? [];
+  assert.equal(items.length, 2);
+  assert.equal("status" in items[1], false);
+});
+
+test("a todo snapshot is not a conversation item a reader is shown twice", () => {
+  // It is one item in the fold, and the dock reads it: the transcript draws no bubble for it.
+  const c = fold([], [{ seq: 1, kind: "todo", items: [{ id: "a" }] }]).conversation;
+  assert.equal(c.length, 1);
+  assert.equal(c[0].kind, "todo");
 });

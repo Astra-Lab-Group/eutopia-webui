@@ -141,6 +141,8 @@ function ItemView({
       </pre>
     );
   }
+  // A todo snapshot is not a bubble: the list lives in the dock above the composer.
+  if (item.kind === "todo") return null;
   return (
     <div data-kind="done" style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-small)" }}>
       {item.state}
@@ -178,6 +180,32 @@ export function RequestCard({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The todo list, as the newest snapshot carries it (protocol.md §Updates). It lives in the
+ * dock above the composer, not in the transcript: the list is the model's bookkeeping, one
+ * snapshot replaced whole by the next. An item names a status or names none — the interface
+ * shows what was written and adds no status of its own.
+ */
+export function TodoDock({ items }: { items: Record<string, unknown>[] }) {
+  if (items.length === 0) return null;
+  return (
+    <section data-slot="conversation.dock.todo" data-kind="todo" className="u-todo">
+      <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+        {items.map((item, i) => {
+          const status = typeof item.status === "string" ? item.status : undefined;
+          const text = String(item.content ?? item.title ?? item.text ?? item.id ?? "");
+          return (
+            <li key={i} data-todo-status={status ?? "none"}>
+              {status !== undefined && <span className="u-todo-status">{status}</span>}
+              {text}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

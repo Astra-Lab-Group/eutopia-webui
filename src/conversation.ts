@@ -41,7 +41,27 @@ export interface Done {
   state: string;
 }
 
-export type Item = Message | ToolCall | ToolResult | Done;
+export type Item = Message | ToolCall | ToolResult | Done | TodoList;
+
+/**
+ * A todo snapshot: the whole list the model last wrote (protocol.md §Updates). There is no
+ * delta to apply — the newest snapshot is the list — and an item names a status or names
+ * none, so the interface adds none of its own.
+ */
+export interface TodoList {
+  seq: number;
+  kind: "todo";
+  items: Record<string, unknown>[];
+}
+
+/** The list as the newest snapshot carries it; an older one is not the list. */
+export function latestTodo(conversation: Item[]): TodoList | undefined {
+  for (let i = conversation.length - 1; i >= 0; i -= 1) {
+    const item = conversation[i];
+    if (item.kind === "todo") return item;
+  }
+  return undefined;
+}
 
 /** One page of projected history, as session/attach and session/history answer it. */
 export interface Page {
@@ -112,6 +132,16 @@ export function fold(conversation: Item[], updates: { seq: number; kind: string;
       out = [...out, { seq: u.seq, kind: "result", id: String(u.id ?? ""), status: String(u.status ?? ""), content: u.content }];
     } else if (kind === "done") {
       out = [...out, { seq: u.seq, kind: "done", state: String(u.state ?? "") }];
+    } else if (kind === "todo") {
+      // The whole list, as the newest snapshot carries it: the record keeps snapshots and the
+      // last write wins, so there is no delta to merge. The items are the harness's own
+      // objects, carried as they came; no status is added to an item that named none.
+      const items = Array.isArray(u.items)
+        ? (u.items as unknown[]).filter(
+            (value): value is Record<string, unknown> => !!value && typeof value === "object",
+          )
+        : [];
+      out = [...out, { seq: u.seq, kind: "todo", items }];
     }
     // An unknown kind is not an update the contract defines: it is not shown.
   }
