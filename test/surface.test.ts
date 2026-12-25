@@ -17,9 +17,9 @@ import {
 
 test("the harness's own hello becomes the version facts the surface shows", () => {
   const facts = peerVersionFacts({
-    versions: { release: "0.6.0", commit: "a01e030", dirty: "true" },
+    versions: { release: "0.5.0", commit: "a01e030", dirty: "true" },
   });
-  assert.equal(facts.harness, "0.6.0");
+  assert.equal(facts.harness, "0.5.0");
   assert.equal(facts.harnessCommit, "a01e030");
   assert.equal(facts.harnessDirty, true);
 });
@@ -32,8 +32,8 @@ test("a peer that stated no version leaves the facts absent, not empty", () => {
 });
 
 test("a clean build is not marked modified", () => {
-  const facts = peerVersionFacts({ versions: { release: "0.6.0", dirty: "false" } });
-  assert.equal(facts.harness, "0.6.0");
+  const facts = peerVersionFacts({ versions: { release: "0.5.0", dirty: "false" } });
+  assert.equal(facts.harness, "0.5.0");
   assert.equal("harnessDirty" in facts, false);
 });
 
