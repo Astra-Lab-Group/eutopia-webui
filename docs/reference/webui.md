@@ -54,6 +54,12 @@ The interface does not assemble JSON-RPC frames of its own.
 **The browser holds no credentials.** A connection is authenticated at the server; the
 interface carries no token, no header and no cookie of the harness's making.
 
+**A reload is not a logout.** The interface server keeps the session token the harness issued
+(protocol.md §Admission) in an HttpOnly cookie: the surface's script never reads it, and the
+cookie is what lets the next connection resume the account rather than showing the sign-in
+form again. A cookie the harness no longer honours leaves the form as the answer — the
+interface does not decide the account is still admitted.
+
 ## A missing capability is a protocol gap
 
 The interface needs something the protocol does not carry. There are two routes:

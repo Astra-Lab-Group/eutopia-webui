@@ -46,6 +46,10 @@ harness 没发过的任何其他状态也不属于。
 **浏览器不持有凭据。** 连接在服务器一侧认证；界面不携带 harness 的任何 token、header 或
 cookie。
 
+**刷新不是登出。** interface server 把 harness 签发的会话令牌（protocol.md §Admission）存在
+HttpOnly cookie 里：界面的脚本读不到它，而下次连接正是凭它续期账户，而不是又弹一次登录表单。
+harness 不再认可的 cookie 会让表单重新出现——界面自己不判断账户是否仍然已认证。
+
 ## 缺能力是协议的缺口
 
 界面需要协议没携带的东西时，有两条路：
