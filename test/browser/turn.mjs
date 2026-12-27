@@ -227,7 +227,7 @@ async function sharedTurn(cdp, url, writer, scenario) {
     await user.wait(`document.querySelector('${approval}')?.innerText.includes('echo browser-marker')`);
   }
   if (scenario === 'shared-cancel') {
-    await viewer.evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent==='Cancel').click()`);
+    await viewer.click('[data-action="cancel-turn"]');
     await viewer.wait(`!!document.querySelector('[data-kind="done"], [role="alert"]')`);
     await viewer.screenshot('observer-cancel');
     console.log('observer after cancel', JSON.stringify(await viewer.rows()));
@@ -620,7 +620,7 @@ async function independentTurns(cdp, url, page) {
   await cancelled.wait(`!!document.querySelector('${approval}')`);
   await page.submit('write and read');
   await page.wait(`!!document.querySelector('${approval}')`);
-  await cancelled.evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent==='Cancel').click()`);
+  await cancelled.click('[data-action="cancel-turn"]');
   await cancelled.wait(`document.querySelector('[data-kind="done"]')?.textContent==='cancelled'`);
   assert.equal(await cancelled.evaluate(`document.querySelectorAll('${approval}').length`), 0);
   console.log('cancelled', JSON.stringify(await cancelled.rows()));

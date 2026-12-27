@@ -241,8 +241,20 @@ pre,
 .u-dock:empty, .u-statusbar:empty { display: none; }
 .u-statusbar { display: flex; flex-wrap: wrap; gap: var(--space-md); padding: var(--space-xs) var(--space-md);
   border-top: 1px solid var(--color-border); font-size: var(--font-size-small); color: var(--color-text-muted); }
-.u-composer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm);
+/* The composer is three regions on one line: attachments on the left, the entry filling the
+   middle, and the ways to end an input on the right (PLAN.md §0.6.0: "the composer itself
+   carries attachments on the left and reasoning effort, model choice, the interrupt/steer/queue
+   choice, and send/interrupt on the right"). Without the grouping every control was a sibling
+   on the same wrapped row, so a long draft pushed the send button onto a line of its own and
+   the left controls drifted with the text. */
+.u-composer { display: flex; align-items: flex-end; gap: var(--space-sm);
   border-top: 1px solid var(--color-border); padding: var(--space-md); }
+
+/* The left and the right are the support; the entry is the middle and takes the width. */
+.u-composer-left { display: flex; align-items: center; gap: var(--space-xs); flex: 0 0 auto;
+  min-width: 0; overflow: hidden; }
+.u-composer-right { display: flex; align-items: center; gap: var(--space-xs); flex: 0 0 auto; }
+.u-composer-entry { flex: 1 1 auto; min-width: 6rem; }
 
 /* The right rail: an edge-anchored panel that yields space before the centre does. */
 .u-rightrail { min-width: 0; overflow: auto; background: var(--color-surface);
@@ -393,6 +405,10 @@ pre,
 .u-field-check { width: 1rem; height: 1rem; flex: 0 0 auto; align-self: center; accent-color: var(--color-accent); cursor: pointer; }
 /* A select is a field too, and a list of values the reader picks from rather than types. */
 select.u-field-input { cursor: pointer; }
+/* The model in force: a compact field in the composer's right region, not a form row. */
+.u-composer-model { display: flex; align-items: center; }
+.u-composer-model-select { padding: var(--space-xs) var(--space-sm);
+  font-size: var(--font-size-small); max-width: 14rem; }
 .u-field-input { background: var(--color-background); color: var(--color-text);
   font-family: var(--font-body); font-size: var(--font-size-body); padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--color-border); border-radius: var(--radius-sm); }

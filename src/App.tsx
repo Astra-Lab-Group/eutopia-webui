@@ -39,7 +39,7 @@ import { SlotView, KeyedSlotView } from "./slotview";
 import { declareSurfaceContributions } from "./contributions";
 import { PendingRequests, TodoDock } from "./ConversationView";
 import { IconButton } from "./IconButton";
-import { IconArchive, IconLayoutSidebarRight, IconMenu2, IconPaperclip, IconPlus, IconSend, IconX } from "@tabler/icons-react";
+import { IconArchive, IconLayoutSidebarRight, IconMenu2, IconPaperclip, IconPlayerStop, IconPlus, IconSend, IconX } from "@tabler/icons-react";
 import { activeView, rememberView, showsViewBar, type ViewMemory } from "./views";
 import { dotState, peerVersionFacts, sessionState, versionFacts } from "./surface";
 import { groupByProject, affiliationOf, type Project } from "./projects";
@@ -788,7 +788,8 @@ export function App() {
                 void send();
               }}
             >
-              {/* the left of the composer: attachments */}
+              {/* the left of the composer: attachments, and what is being uploaded */}
+              <div className="u-composer-left" data-region="composer-left">
               <label
                 className="u-btn-icon"
                 data-action="choose-attachment"
@@ -854,23 +855,22 @@ export function App() {
                   />
                 </span>
               ))}
+              </div>
               <input
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder="Send a message"
-                className="u-composer-input"
-                style={{ flex: 1 }}
+                className="u-composer-input u-composer-entry"
               />
+              {/* the right of the composer: the model in force, and the two ways to end an input */}
+              <div className="u-composer-right" data-region="composer-right">
               {modelList.length > 0 && (
-                <div
-                  style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)" }}
-                >
-                  <label htmlFor="model-select" style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-small)" }}>
-                    Model
-                  </label>
+                <div className="u-composer-model">
                   <select
                     id="model-select"
-                    className="u-composer-input"
+                    aria-label="Model"
+                    title="Model"
+                    className="u-field-input u-composer-model-select"
                     value={model}
                     onChange={(e) => {
                       const id = e.target.value;
@@ -891,10 +891,14 @@ export function App() {
               )}
               <IconButton type="submit" label="Send" primary icon={<IconSend />} />
               {active && (
-                <button type="button" className="u-btn-secondary" onClick={() => void cancel(active).catch(e => setError(String(e)))}>
-                  Cancel
-                </button>
+                <IconButton
+                  data-action="cancel-turn"
+                  label="Cancel the turn"
+                  icon={<IconPlayerStop />}
+                  onClick={() => void cancel(active).catch(e => setError(String(e)))}
+                />
               )}
+              </div>
             </form>
             {/* the input's extension point: the draft and the mode, as slots.md names them */}
             <SlotView slot="conversation.input" data={{ mode: "prompt", draft }} />
