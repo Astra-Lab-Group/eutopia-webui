@@ -17,6 +17,7 @@ import { PressureStatus } from "./pressure.ts";
 import { UsageStatus } from "./usage.ts";
 import { QueueStatus } from "./queue.ts";
 import { JobsStatus } from "./jobs.ts";
+import { AgentsStatus } from "./agents.ts";
 import { ConversationPane, TrajectoryView, type ConversationPaneData } from "./ConversationView.tsx";
 import { AuditView } from "./AuditView.tsx";
 
@@ -123,6 +124,17 @@ export function declareSurfaceContributions(): void {
     key: "jobs",
     kind: "view",
     render: (data) => createElement(JobsStatus, { jobs: data?.jobs }) as ReactNode,
+  });
+
+  // The subagents a session started and the goal in force (subagent.md, goal.md). They are
+  // read off the record's own ledger (protocol.md §Trajectory), because their state belongs
+  // to the component that owns it and the projection passes those entries over. It draws
+  // nothing when the ledger states neither.
+  declareContribution<{ ledger?: unknown }>({
+    slot: "conversation.status",
+    key: "agents",
+    kind: "view",
+    render: (data) => createElement(AgentsStatus, { entries: data?.ledger }) as ReactNode,
   });
 
   // The session's view ring (slots.md §conversation.view): the conversation is one view, a

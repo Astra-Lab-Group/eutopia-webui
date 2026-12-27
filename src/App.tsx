@@ -20,6 +20,7 @@ import {
   jobsState,
   rewind,
   selectModel,
+  trajectory,
   uploadAttachment,
   usageTotals,
   type AttachmentReference,
@@ -467,6 +468,23 @@ export function App() {
       .catch(() => { if (live) setPressureReading(null); });
     return () => { live = false; };
   }, [active, shownItems.length]);
+  // The record's own ledger, read for the state a component owns and the projection passes
+  // over (protocol.md §Trajectory): a subagent's liveness and a goal's status are stated
+  // under the component's namespace, so the conversation never grows a bubble for them and
+  // the status bar reads them here. A deployment that states neither answers entries this
+  // reading simply does not find.
+  const [ledger, setLedger] = useState<unknown[] | null>(null);
+  useEffect(() => {
+    if (!active) {
+      setLedger(null);
+      return;
+    }
+    let live = true;
+    trajectory(active)
+      .then((page) => { if (live) setLedger(page ? page.items : null); })
+      .catch(() => { if (live) setLedger(null); });
+    return () => { live = false; };
+  }, [active, shownItems.length]);
 
   // The data the conversation's slots are given. The reading travels with it so a contribution
   // can show it; a deployment that answered nothing carries null, and a contribution that
@@ -479,6 +497,7 @@ export function App() {
     usage: usageSummary,
     queue: queueSummary,
     jobs: jobsSummary,
+    ledger,
   };
 
   const auxContributions = contributionsOf("topbar.aux");
