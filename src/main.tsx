@@ -9,14 +9,41 @@ const root = document.getElementById("root");
 if (!root) throw new Error("eutopia-webui: no #root element in the document");
 
 function Admission() {
+  // `admitted` is the answer the harness gave this connection. It does not survive a
+  // reload — a reload is a new socket connection. What survives is the session cookie the
+  // interface server set when the login was accepted, and the surface asks the harness to
+  // resume that session (protocol.md §Admission) before showing the sign-in form. A cookie
+  // the harness no longer honours leaves the form as the answer.
   const [admitted, setAdmitted] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => onConnectionLost(() => {
     setAdmitted(false);
+    setChecking(false);
     setError("Connection lost. Please sign in again.");
   }), []);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const result = await rpc<string>("access-resume", {});
+        if (!cancelled && result === "admitted") setAdmitted(true);
+      } catch {
+        // no live session to resume: the sign-in form is the answer
+      } finally {
+        if (!cancelled) setChecking(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
   if (admitted) return <App />;
+  if (checking) {
+    return <main style={{ maxWidth: "24rem", margin: "12vh auto", padding: "var(--space-lg)", fontFamily: "var(--font-body)" }}>
+      <h1>Eutopia</h1>
+      <p role="status" style={{ color: "var(--color-text-muted)" }}>Restoring your session…</p>
+    </main>;
+  }
   return <main style={{ maxWidth: "24rem", margin: "12vh auto", padding: "var(--space-lg)", fontFamily: "var(--font-body)" }}>
     <h1>Eutopia</h1>
     <form method="post" style={{ display: "grid", gap: "var(--space-md)" }} onSubmit={async event => {
@@ -28,8 +55,11 @@ function Admission() {
       setError("");
       try {
         if (!window.isSecureContext) throw Error("secure connection required");
-        const result = await rpc("access-login", { username: fields.get("username"), password: fields.get("password") });
-        if (result !== "admitted") throw Error("not admitted");
+        // The harness answers the token a login issued (protocol.md §Admission). The
+        // interface server stores it in an HttpOnly cookie; the surface only learns that
+        // the login was accepted — it never sees the token, and has no copy to keep.
+        const result = await rpc<string>("access-login", { username: fields.get("username"), password: fields.get("password") });
+        if (typeof result !== "string" || result === "") throw Error("not admitted");
         setAdmitted(true);
       } catch {
         setError(window.isSecureContext ? "Sign-in failed." : "Use HTTPS to sign in.");

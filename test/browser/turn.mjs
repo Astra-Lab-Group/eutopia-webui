@@ -121,14 +121,12 @@ async function tab(cdp, url) {
   const wait = expr => until(() => evaluate(expr), expr);
   const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
   async function login(negative = false, who = { username: 'tester', password: fixturePassword }) {
-    try {
-      await wait(`!!document.querySelector('[name="username"]')`);
-    } catch (error) {
-      console.log('login location', await evaluate('location.href'), await evaluate('document.readyState'));
-      console.log('login DOM', (await evaluate('document.body.innerText')).slice(0, 1200));
-      console.log('login HTML', (await evaluate('document.body.innerHTML')).slice(0, 1800));
-      throw error;
-    }
+    // The session cookie outlives a tab (protocol.md §Admission), and the scenarios share
+    // one browser profile: a scenario that follows a login starts already admitted, and
+    // the surface goes straight to the app rather than showing the form again. That is the
+    // behaviour under test, not a reason to wait for a form that is not coming.
+    await wait(`!!document.querySelector('[name="username"]') || !!document.querySelector('[data-action="new-session"]')`);
+    if (await evaluate(`!!document.querySelector('[data-action="new-session"]')`)) return;
     assert.equal(await evaluate(`!!document.querySelector('[data-action="new-session"]')`), false);
     await evaluate(`document.querySelector('[name="username"]').focus()`);
     await send('Input.insertText', { text: who.username });
@@ -328,7 +326,10 @@ async function networkRecovery(cdp, url, page) {
   await page.wait('navigator.onLine === true');
   await page.send('Page.reload');
   await page.wait('location.href === ' + JSON.stringify(url));
-  await page.wait(`!!document.querySelector('input[name="username"]')`);
+  // protocol.md §Admission: the login left a session cookie, so a reload resumes the
+  // account instead of asking for the password again. What this scenario checks is that
+  // the surface comes back signed in and reattaches; `page.login()` tolerates either.
+  await page.wait(`!!document.querySelector('input[name="username"]') || !!document.querySelector('[data-action="new-session"]')`);
   console.log('alert after reload', await page.evaluate(`document.body.innerText.slice(0,600)`));
   assert.equal(await errors(), false);
   await page.screenshot('login-page');
@@ -654,6 +655,26 @@ try {
   try {
     const scenario = process.argv[2];
     if (!scenario) await independentTurns(cdp, url, page);
+    else if (scenario === 'reload-session') {
+      // protocol.md §Admission: a login answers a token, and a later connection resumes
+      // with it. The tab's own reload is that new connection: the surface must come back
+      // without asking for the password again.
+      await page.wait(`!!document.querySelector('[data-action="new-session"]')`);
+      // Network.getAllCookies is a page-session command, not a browser-level one, and it
+      // needs the Network domain enabled on the session first.
+      await page.send('Network.enable');
+      const cookie = await page.send('Network.getAllCookies');
+      const session = cookie.cookies.find(c => c.name === 'eutopia_session');
+      assert.ok(session, 'the login left a session cookie');
+      assert.ok(session.httpOnly, 'the session cookie is HttpOnly');
+      assert.ok(session.secure, 'the session cookie is Secure');
+      await page.evaluate('window.beforeReload = true');
+      await page.send('Page.reload');
+      await page.wait(`!window.beforeReload && !!document.querySelector('[data-action="new-session"]')`);
+      assert.equal(await page.evaluate(`!!document.querySelector('[name="username"]')`), false,
+                   'the reload did not fall back to the sign-in form');
+      console.log('PASS reload-session');
+    }
     else if (scenario === 'access') {
       const file = join(temp, 'deployment.scm');
       const before = await readFile(file, 'utf8');
