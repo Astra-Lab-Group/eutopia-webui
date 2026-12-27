@@ -94,3 +94,64 @@ test("hashForSection writes the name the hash carries", () => {
   assert.equal(hashForSection("llm"), "#llm");
   assert.equal(hashForSection(""), "#");
 });
+
+test("a component's declared field kinds are carried onto its fields", () => {
+  // configuration.md §What a field accepts: the component states what each field is, and
+  // the surface draws a control from that rather than a text box.
+  const described = [
+    {
+      id: "llm",
+      config: { format: "chat-completion", window: "200000", endpoint: "memory://" },
+      schema: {
+        format: { type: "select", choices: ["chat-completion", "responses"] },
+        window: { type: "number" },
+        endpoint: { type: "text" },
+      },
+    },
+  ];
+  const fields = describeConfig(described as never).find((s) => s.id === "llm")!.fields;
+  const by = (key: string) => fields.find((f) => f.key === key)!;
+  assert.deepEqual(by("format").schema, { type: "select", choices: ["chat-completion", "responses"] });
+  assert.deepEqual(by("window").schema, { type: "number" });
+  assert.deepEqual(by("endpoint").schema, { type: "text" });
+});
+
+test("a field its component declared nothing about is left undeclared", () => {
+  // The surface draws what it can prove: an undeclared field stays a text box rather than
+  // being guessed into a choice.
+  const described = [{ id: "x", config: { mystery: "v" }, schema: {} }];
+  const fields = describeConfig(described as never)[0].fields;
+  assert.equal(fields[0].schema, undefined);
+});
+
+test("a schema entry of a kind this interface does not know is not guessed at", () => {
+  const described = [
+    {
+      id: "x",
+      config: { a: "v", b: "v", c: "v" },
+      schema: {
+        a: { type: "holographic" },
+        b: { type: "select" },
+        c: { type: "select", choices: [] },
+      },
+    },
+  ];
+  const fields = describeConfig(described as never)[0].fields;
+  const by = (key: string) => fields.find((f) => f.key === key)!;
+  assert.equal(by("a").schema, undefined);
+  // a choice with no stated values is a choice the field admits nothing of
+  assert.deepEqual(by("b").schema, { type: "select" });
+  assert.deepEqual(by("c").schema, { type: "select" });
+});
+
+test("a credential is a credential whatever the component said", () => {
+  // A credential is described, never disclosed: the kind is the contract's, not the
+  // component's to relabel as text and have the surface pre-fill.
+  const described = [
+    { id: "x", config: { credential: "set", token: "unset" }, schema: { credential: { type: "text" } } },
+  ];
+  const fields = describeConfig(described as never)[0].fields;
+  assert.equal(fields[0].present, true);
+  assert.equal(fields[0].schema?.type, "credential");
+  assert.equal(fields[1].present, false);
+});

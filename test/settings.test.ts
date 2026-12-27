@@ -7,6 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { hashForSection, sectionFromHash } from "../src/config.ts";
+import { boolOf, draftState, planDrafts } from "../src/drafts.ts";
 
 test("the hash names the section it was given", () => {
   assert.equal(sectionFromHash("#llm"), "llm");
@@ -35,4 +36,49 @@ test("round trip: the hash for a section names that section back", () => {
   for (const id of ["llm", "tool-terminal", "session-persistence"]) {
     assert.equal(sectionFromHash(hashForSection(id)), id);
   }
+});
+
+test("a draft the field's declared kind refuses blocks the save", () => {
+  // webui.md §Settings: a draft that is not a value the field accepts blocks the save
+  // instead of being dropped. "200000 words" is not a window.
+  const fields = [
+    { key: "window", value: "200000", schema: { type: "number" as const } },
+    { key: "endpoint", value: "memory://", schema: { type: "text" as const } },
+  ];
+  const drafts = new Map([
+    ["window", "two hundred thousand"],
+    ["endpoint", "memory://"],
+  ]);
+  const plan = planDrafts(fields, drafts);
+  assert.equal(plan.invalid, true);
+  assert.equal(draftState(fields[0], "two hundred thousand").invalid, true);
+  assert.equal(draftState(fields[0], "300000").invalid, false);
+});
+
+test("a choice admits only the values it states", () => {
+  const field = {
+    key: "format",
+    value: "chat-completion",
+    schema: { type: "select" as const, choices: ["chat-completion", "responses"] },
+  };
+  assert.equal(draftState(field, "chat-completion").invalid, false);
+  assert.equal(draftState(field, "responses").invalid, false);
+  assert.equal(draftState(field, "chatcompletion").invalid, true);
+  // a draft equal to the answered value is not judged: the deployment is already running it
+  assert.equal(draftState({ ...field, value: "legacy-format" }, "legacy-format").invalid, false);
+});
+
+test("a boolean is true or false, not a word that resembles them", () => {
+  const field = { key: "allowParallelInProgress", value: "false", schema: { type: "boolean" as const } };
+  assert.equal(draftState(field, "true").invalid, false);
+  assert.equal(draftState(field, "false").invalid, false);
+  assert.equal(draftState(field, "yes").invalid, true);
+  assert.equal(boolOf("true"), true);
+  assert.equal(boolOf("false"), false);
+  assert.equal(boolOf("yes"), undefined);
+});
+
+test("a draft is judged by the kind its field declared, and an undeclared field takes text", () => {
+  assert.equal(draftState({ key: "mystery", value: "v" }, "anything at all").invalid, false);
+  assert.equal(draftState({ key: "mystery", value: "v" }, "anything at all").kind, "text");
 });

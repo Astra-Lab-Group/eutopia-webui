@@ -11,13 +11,113 @@ import { configDescribe, configSet } from "./api";
 import {
   describeConfig,
   hashForSection,
-  isCredentialField,
   sectionFromHash,
+  type ConfigField,
   type ConfigSection,
   type DescribedComponent,
 } from "./config";
-import { draftState, planDrafts, seedDrafts, type Drafts } from "./drafts";
+import { boolOf, draftState, planDrafts, seedDrafts, type DraftState, type Drafts } from "./drafts";
 import { SlotView } from "./slotview";
+
+/**
+ * One field's control, drawn from what its component declared it to be.
+ *
+ * configuration.md §What a field accepts: a field's kind is the component's own declaration.
+ * A choice is a list the reader picks from, not a box they must spell a value into; a boolean
+ * is a switch, not the words "true" or "false" typed out. A field the component declared
+ * nothing about stays a text box — the surface draws what it can prove.
+ */
+function FieldControl({
+  field,
+  state,
+  onChange,
+}: {
+  field: ConfigField;
+  state: DraftState;
+  onChange: (text: string) => void;
+}) {
+  const kind = state.kind;
+  if (kind === "credential") {
+    return (
+      <input
+        type="password"
+        autoComplete="off"
+        value={state.text}
+        placeholder={state.present ? "set — type to replace" : "unset"}
+        onChange={(e) => onChange(e.target.value)}
+        className="u-field-input"
+        style={{ flex: 1 }}
+      />
+    );
+  }
+  if (kind === "select") {
+    const choices = field.schema?.choices ?? [];
+    return (
+      <select
+        value={state.text}
+        onChange={(e) => onChange(e.target.value)}
+        className="u-field-input"
+        style={{ flex: 1 }}
+      >
+        {/* A value the describe answered that the component no longer offers is shown, not
+            silently replaced by another choice: it is what the deployment is running. */}
+        {!choices.includes(state.text) && state.text !== "" && (
+          <option value={state.text}>{state.text} (not offered)</option>
+        )}
+        {choices.map((choice) => (
+          <option key={choice} value={choice}>
+            {choice}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  if (kind === "boolean") {
+    const value = boolOf(state.text);
+    return (
+      <input
+        type="checkbox"
+        className="u-field-check"
+        checked={value === true}
+        aria-checked={value === true}
+        onChange={(e) => onChange(e.target.checked ? "true" : "false")}
+      />
+    );
+  }
+  if (kind === "number") {
+    return (
+      <input
+        type="number"
+        value={state.text}
+        onChange={(e) => onChange(e.target.value)}
+        className="u-field-input"
+        style={{ flex: 1 }}
+      />
+    );
+  }
+  return (
+    <input
+      value={state.text}
+      onChange={(e) => onChange(e.target.value)}
+      className="u-field-input"
+      style={{ flex: 1 }}
+    />
+  );
+}
+
+/** Why a draft is not a value the field accepts, in the reader's words. */
+function notAccepted(field: ConfigField): string {
+  switch (field.schema?.type) {
+    case "number":
+      return "Not a number.";
+    case "boolean":
+      return "Not true or false.";
+    case "select":
+      return "Not one of the values this field offers.";
+    default:
+      return "Not a value this field accepts.";
+  }
+}
 
 function SectionForm({ section, onChanged }: { section: ConfigSection; onChanged: () => void }) {
   const [drafts, setDrafts] = useState<Drafts>(() => seedDrafts(section.fields));
@@ -67,7 +167,6 @@ function SectionForm({ section, onChanged }: { section: ConfigSection; onChanged
       <ul style={{ listStyle: "none", padding: 0, margin: "var(--space-sm) 0" }}>
         {section.fields.map((f) => {
           const state = draftState(f, drafts.get(f.key));
-          const credential = isCredentialField(f.key);
           return (
             <li
               key={f.key}
@@ -75,23 +174,15 @@ function SectionForm({ section, onChanged }: { section: ConfigSection; onChanged
               style={{ display: "flex", gap: "var(--space-sm)", padding: "var(--space-sm) 0" }}
             >
               <label style={{ minWidth: "10rem", color: "var(--color-text-muted)" }}>{f.key}</label>
-              {credential ? (
-                <input
-                  type="password"
-                  autoComplete="off"
-                  value={state.text}
-                  placeholder={state.present ? "set — type to replace" : "unset"}
-                  onChange={(e) => setDrafts((d) => new Map(d).set(f.key, e.target.value))}
-                  className="u-composer-input"
-                  style={{ flex: 1 }}
-                />
-              ) : (
-                <input
-                  value={state.text}
-                  onChange={(e) => setDrafts((d) => new Map(d).set(f.key, e.target.value))}
-                  className="u-composer-input"
-                  style={{ flex: 1 }}
-                />
+              <FieldControl
+                field={f}
+                state={state}
+                onChange={(text) => setDrafts((d) => new Map(d).set(f.key, text))}
+              />
+              {state.invalid && (
+                <span role="status" style={{ color: "var(--color-error)" }}>
+                  {notAccepted(f)}
+                </span>
               )}
               {refused[f.key] && (
                 <span role="alert" style={{ color: "var(--color-error)" }}>

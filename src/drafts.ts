@@ -9,7 +9,7 @@
 // This module is the pure model: no React, no fetch. The view calls it and sends what it
 // answers.
 
-import { isCredentialField, type ConfigField } from "./config.ts";
+import { isCredentialField, type ConfigField, type FieldKind } from "./config.ts";
 
 export interface DraftState {
   /** The text the control renders. */
@@ -20,6 +20,16 @@ export interface DraftState {
   invalid: boolean;
   /** Whether a credential is set, per the describe answer (never a value). */
   present?: boolean;
+  /** What kind of control the field's component declared, or `text` when it declared none. */
+  kind: FieldKind;
+}
+
+/** A boolean field's draft as the value it means: `true`/`false`, or `undefined` if neither. */
+export function boolOf(text: string): boolean | undefined {
+  const t = text.trim().toLowerCase();
+  if (t === "true") return true;
+  if (t === "false") return false;
+  return undefined;
 }
 
 export interface DraftPlan {
@@ -48,17 +58,45 @@ export function seedDrafts(fields: ConfigField[]): Drafts {
   return out;
 }
 
-/** One field's state against its describe answer. */
+/**
+ * One field's state against its describe answer.
+ *
+ * What the field accepts is what its component declared (configuration.md §What a field
+ * accepts). A draft the declaration refuses keeps the save blocked: it is never dropped or
+ * coerced, because a value the interface silently turned into something else is a value the
+ * reader did not write.
+ */
 export function draftState(field: ConfigField, draft: string | undefined): DraftState {
-  const credential = isCredentialField(field.key);
+  const kind: FieldKind = field.schema?.type ?? (isCredentialField(field.key) ? "credential" : "text");
   const initial = textOf(field);
-  if (credential) {
+  if (kind === "credential" || isCredentialField(field.key)) {
     // A credential draft starts blank and is never pre-filled; a blank draft writes nothing.
     const text = draft ?? "";
-    return { text, dirty: text !== "", invalid: false, present: field.present };
+    return { text, dirty: text !== "", invalid: false, present: field.present, kind: "credential" };
   }
   const text = draft ?? initial;
-  return { text, dirty: text !== initial, invalid: false };
+  const dirty = text !== initial;
+  // Only a draft the reader changed is judged: the value the describe answered is one the
+  // deployment is already running with, whatever this interface thinks of its spelling.
+  const invalid = dirty && !accepts(kind, text, field);
+  return { text, dirty, invalid, kind };
+}
+
+/** Whether TEXT is a value KIND admits. A list is written as the document writes it. */
+function accepts(kind: FieldKind, text: string, field: ConfigField): boolean {
+  switch (kind) {
+    case "number":
+      return text.trim() !== "" && Number.isFinite(Number(text));
+    case "boolean":
+      return boolOf(text) !== undefined;
+    case "select": {
+      const choices = field.schema?.choices;
+      // A choice with no stated values accepts nothing, and the surface offers none.
+      return choices ? choices.includes(text) : false;
+    }
+    default:
+      return true;
+  }
 }
 
 /**
