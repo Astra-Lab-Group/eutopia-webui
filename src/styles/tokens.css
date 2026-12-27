@@ -130,6 +130,32 @@ pre,
 .u-topbar-aux { flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-sm); }
 .u-version { font-size: var(--font-size-small); color: var(--color-text-muted); }
 
+/* The brand: the name the surface is, between the rail toggle and the tab strip. A word,
+   not a control — a reader who does not know where they are needs it said. Sized to sit on
+   the tab strip's line without competing with it. */
+.u-brand {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 0 var(--space-sm);
+  color: var(--color-text);
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* An attachment as a chip: the file's own facts, and one glyph to drop it. */
+.u-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding-left: var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-size: var(--font-size-small);
+  color: var(--color-text-muted);
+}
+
 /* The surface above the conversation: opaque fill plus hairline, per the overlay rule. */
 .u-sidebar { padding: var(--space-md); background: var(--color-surface); border-right: 1px solid var(--color-border); }
 .u-workspace { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -193,6 +219,22 @@ pre,
 .u-viewbar { display: flex; gap: var(--space-xs); padding: var(--space-xs) var(--space-md);
   border-bottom: 1px solid var(--color-border); }
 .u-viewbar button { flex: 0 0 auto; width: auto; }
+
+/* A view contribution is drawn inside the keyed slot's own wrapper (slotview.ts), so the
+   wrapper — not the view — is the flex child of the workspace. It has to stretch and lay out
+   as a column, or the view inside it cannot fill the space: a conversation that flexes inside
+   a block wrapper is as tall as its content, which is 48px for an empty session and leaves the
+   rest of the window blank. Any view gets this, contributed or shipped by the interface.
+
+   `[data-key]` is what tells the wrapper apart from the view bar: the bar is a contribution
+   site too and carries the same `data-slot`, so a selector without the key would stretch the
+   bar instead of the view — 357px of tabs over a squeezed conversation. */
+.u-workspace > [data-slot="conversation.view"][data-key] {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+}
 
 /* The dock above the composer and the status bar below it: a slot list each. Empty draws nothing. */
 .u-dock { display: flex; flex-direction: column; gap: var(--space-xs); }
@@ -260,6 +302,41 @@ pre,
   cursor: pointer;
 }
 .u-btn-primary { background: var(--color-text); color: var(--color-background); border-color: var(--color-text); }
+
+/* An icon button: square, borderless, sized by its glyph — the form most interactions take
+   (webui.md §The window). It is explicitly not stretched by the rail's full-width rules: a
+   glyph that fills a row is a bar, not a button. The tooltip and the accessible name come
+   from the element's own title/aria-label (IconButton). */
+.u-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  min-height: 0;
+  padding: 0;
+  flex: 0 0 auto;
+  align-self: auto;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.u-btn-icon:hover { background: var(--color-surface); color: var(--color-text); border-color: var(--color-border); }
+.u-btn-icon:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.u-btn-icon-primary { background: var(--color-text); color: var(--color-background); border-color: var(--color-text); }
+.u-btn-icon-primary:hover { background: var(--color-text-muted); border-color: var(--color-text-muted); color: var(--color-background); }
+.u-btn-icon svg { width: 1.125rem; height: 1.125rem; stroke-width: 1.75; }
+
+/* A text button that also carries a glyph: the icon says which action, the word says what it
+   is called. Used where the action is creation or navigation — a reader should not have to
+   recognise a plus. */
+.u-btn-with-icon { display: inline-flex; align-items: center; gap: var(--space-sm); }
+.u-btn-with-icon svg { width: 1rem; height: 1rem; stroke-width: 2; }
+
+/* The rail's full-width rule reaches every button in it; an icon button opts out. */
+.u-sidebar .u-btn-icon { width: 2rem; }
 .u-btn-primary:hover { background: var(--color-text-muted); border-color: var(--color-text-muted); }
 .u-btn-secondary { background: var(--color-background); color: var(--color-text); }
 .u-btn-danger { background: var(--color-error); color: var(--color-background); border-color: var(--color-error); }
@@ -308,6 +385,18 @@ pre,
   font-family: var(--font-body); font-size: var(--font-size-body); padding: var(--space-sm) var(--space-md); }
 .u-message-assistant { background: var(--color-background); color: var(--color-text);
   font-family: var(--font-body); font-size: var(--font-size-body); padding: var(--space-sm) 0; }
+/* A text field outside the composer — a rail's inline form, a settings row. It looks like
+   the composer's input and is not it: a selector for one must not reach the other, and the
+   rail's field is in the document the whole time the conversation is. */
+.u-field-input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+/* A checkbox is its own control: it is not sized by the field rules and does not stretch. */
+.u-field-check { width: 1rem; height: 1rem; flex: 0 0 auto; align-self: center; accent-color: var(--color-accent); cursor: pointer; }
+/* A select is a field too, and a list of values the reader picks from rather than types. */
+select.u-field-input { cursor: pointer; }
+.u-field-input { background: var(--color-background); color: var(--color-text);
+  font-family: var(--font-body); font-size: var(--font-size-body); padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+
 .u-composer-input { background: var(--color-background); color: var(--color-text);
   font-family: var(--font-body); font-size: var(--font-size-body); padding: var(--space-sm) var(--space-md);
   border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
