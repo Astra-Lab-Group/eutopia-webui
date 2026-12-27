@@ -7,6 +7,8 @@
 // (docs/reference/webui.md §Acting on a message).
 
 import { Fragment, useCallback, useEffect, useState } from "react";
+import { IconButton } from "./IconButton";
+import { IconCheck, IconGitBranch, IconRotate, IconX } from "@tabler/icons-react";
 import { answer, downloadAttachment, trajectory } from "./api";
 import { countsByKind, hiddenFromProjection, type TrajectoryPage } from "./trajectory";
 import { SlotView } from "./slotview";
@@ -68,28 +70,24 @@ function ItemView({
         ))}
         {user && at && (
           <div className="u-message-actions" data-actions="message">
-            <button
-              type="button"
+            <IconButton
               data-action="fork"
               data-at={at}
-              className="u-btn-secondary"
+              label="Branch here"
+              icon={<IconGitBranch />}
               onClick={() => onFork?.(at)}
-            >
-              Branch here
-            </button>
+            />
             {!rewinding ? (
-              <button
-                type="button"
+              <IconButton
                 data-action="rewind"
                 data-at={at}
-                className="u-btn-secondary"
+                label="Start again here"
+                icon={<IconRotate />}
                 onClick={() => {
                   setReplacement(item.text);
                   setRewinding(true);
                 }}
-              >
-                Start again here
-              </button>
+              />
             ) : (
               <>
                 <input
@@ -99,21 +97,18 @@ function ItemView({
                   onChange={(event) => setReplacement(event.target.value)}
                   className="u-composer-input"
                 />
-                <button
-                  type="button"
+                <IconButton
                   data-action="rewind-confirm"
-                  className="u-btn-primary"
+                  label="Rewind"
+                  primary
                   disabled={!replacement.trim()}
+                  icon={<IconCheck />}
                   onClick={() => {
                     setRewinding(false);
                     onRewind?.(at, replacement);
                   }}
-                >
-                  Rewind
-                </button>
-                <button type="button" className="u-btn-secondary" onClick={() => setRewinding(false)}>
-                  Keep
-                </button>
+                />
+                <IconButton label="Keep" icon={<IconX />} onClick={() => setRewinding(false)} />
               </>
             )}
           </div>

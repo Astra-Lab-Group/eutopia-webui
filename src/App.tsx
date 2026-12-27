@@ -38,6 +38,8 @@ import { declareSurface, contributionsOf, type Contribution } from "./slots";
 import { SlotView, KeyedSlotView } from "./slotview";
 import { declareSurfaceContributions } from "./contributions";
 import { PendingRequests, TodoDock } from "./ConversationView";
+import { IconButton } from "./IconButton";
+import { IconArchive, IconLayoutSidebarRight, IconMenu2, IconPaperclip, IconPlus, IconSend, IconX } from "@tabler/icons-react";
 import { activeView, rememberView, showsViewBar, type ViewMemory } from "./views";
 import { dotState, peerVersionFacts, sessionState, versionFacts } from "./surface";
 import { groupByProject, affiliationOf, type Project } from "./projects";
@@ -489,23 +491,27 @@ export function App() {
       data-right-open={rightOpen ? "true" : "false"}
     >
       <header className="u-topbar">
-        <button
+        <IconButton
           data-action="toggle-left"
-          className="u-btn-secondary"
-          aria-label={leftOpen ? "Hide navigation" : "Show navigation"}
+          label={leftOpen ? "Hide navigation" : "Show navigation"}
           aria-expanded={leftOpen}
+          icon={<IconMenu2 />}
           onClick={() => setLeftOpen((v) => !v)}
-        >
-          ☰
-        </button>
+        />
+        {/* the brand: the name the surface is, until there is a mark to draw instead. It is
+            a word, not a button — a reader who does not know where they are needs it said. */}
+        <span className="u-brand" data-version="brand">Eutopia</span>
         {/* the tab strip: the open sessions, occupying the centre's own width */}
         <div className="u-tabstrip" role="tablist">
           {active && (
             <span className="u-tab" role="tab" aria-selected="true" data-session={active}>
               {sessionLabel(sessions.find((s) => s.id === active)?.title, active)}
-              <button type="button" data-action="close-tab" aria-label="Close session" onClick={() => void closeTab()}>
-                ×
-              </button>
+              <IconButton
+                data-action="close-tab"
+                label="Close session"
+                icon={<IconX size={14} />}
+                onClick={() => void closeTab()}
+              />
             </span>
           )}
         </div>
@@ -517,15 +523,13 @@ export function App() {
             </span>
           )}
         </div>
-        <button
+        <IconButton
           data-action="toggle-right"
-          className="u-btn-secondary"
-          aria-label={rightOpen ? "Hide right rail" : "Show right rail"}
+          label={rightOpen ? "Hide right rail" : "Show right rail"}
           aria-expanded={rightOpen}
+          icon={<IconLayoutSidebarRight />}
           onClick={() => setRightOpen((v) => !v)}
-        >
-          ◫
-        </button>
+        />
       </header>
       <aside data-navigation="sidebar" data-open={leftOpen ? "true" : "false"} aria-hidden={!leftOpen && narrowViewport} className="u-sidebar">
         {/* the management entries: the top group of the left rail */}
@@ -545,10 +549,11 @@ export function App() {
         </div>
         <button
           data-action="new-session"
-          className="u-btn-primary"
+          className="u-btn-primary u-btn-with-icon"
           onClick={() => void startNew()}
           style={{ margin: "var(--space-sm) 0" }}
         >
+          <IconPlus />
           New session
         </button>
         {/* A project must exist before a session can belong to one (protocol.md §Projects),
@@ -558,19 +563,19 @@ export function App() {
             data-field="new-project-name"
             aria-label="New project name"
             placeholder="New project"
+            className="u-field-input"
             value={newProject}
             onChange={(e) => setNewProject(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") void addProject(); }}
             style={{ flex: 1, minWidth: 0 }}
           />
-          <button
+          <IconButton
             data-action="create-project"
-            className="u-btn-secondary"
+            label="Create project"
+            icon={<IconPlus />}
             disabled={newProject.trim() === ""}
             onClick={() => void addProject()}
-          >
-            Add
-          </button>
+          />
         </div>
         {/* the session list: the middle of the rail, grouped, with a state dot per row */}
         <div className="u-session-list" role="list">
@@ -581,17 +586,13 @@ export function App() {
                 {/* a session opened here belongs to this project from the start
                     (protocol.md §Projects) */}
                 {group.key !== "none" && (
-                  <button
+                  <IconButton
                     data-action="new-session-in-project"
                     data-project={group.key.replace(/^project:/, "")}
-                    className="u-btn-secondary"
-                    aria-label={`New session in ${group.title}`}
-                    title={`New session in ${group.title}`}
+                    label={`New session in ${group.title}`}
+                    icon={<IconPlus size={14} />}
                     onClick={() => void startNewIn(group.key.replace(/^project:/, ""))}
-                    style={{ fontSize: "var(--font-size-small)", padding: "0 4px" }}
-                  >
-                    +
-                  </button>
+                  />
                 )}
               </div>
               <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
@@ -659,14 +660,13 @@ export function App() {
         </div>
         {/* an archived session is not lost: it leaves the default list and is reachable here
             (webui.md §Acting on a message: the old session is archived, not deleted) */}
-        <button
+        <IconButton
           data-action="toggle-archived"
-          className="u-btn-secondary"
+          label={showArchived ? "Hide archived" : "Show archived"}
           aria-expanded={showArchived}
+          icon={<IconArchive />}
           onClick={() => setShowArchived((v) => !v)}
-        >
-          {showArchived ? "Hide archived" : "Show archived"}
-        </button>
+        />
         {showArchived && archived.length > 0 && (
           <div data-group="archived">
             <div className="u-group-title">Archived</div>
@@ -789,8 +789,13 @@ export function App() {
               }}
             >
               {/* the left of the composer: attachments */}
-              <label className="u-btn-secondary" data-action="choose-attachment">
-                Attach file
+              <label
+                className="u-btn-icon"
+                data-action="choose-attachment"
+                title="Attach file"
+                aria-label="Attach file"
+              >
+                <IconPaperclip />
                 <input
                   data-action="attachment-input"
                   type="file"
@@ -827,22 +832,27 @@ export function App() {
               {uploadProgress && (
                 <div data-action="attachment-progress" role="status">
                   {uploadProgress.name}: {uploadProgress.uploaded}/{uploadProgress.total}
-                  <button type="button" className="u-btn-secondary" onClick={() => uploadController.current?.abort()}>
-                    Cancel upload
-                  </button>
+                  <IconButton
+                    label="Cancel upload"
+                    icon={<IconX />}
+                    onClick={() => uploadController.current?.abort()}
+                  />
                 </div>
               )}
               {attachments.map((reference) => (
-                <button
-                  type="button"
-                  className="u-btn-secondary"
+                <span
+                  className="u-chip"
                   data-action="remove-attachment"
                   data-attachment-id={reference.id}
                   key={reference.id}
-                  onClick={() => setAttachments((current) => current.filter((item) => item.id !== reference.id))}
                 >
-                  {reference.mediaType ?? "file"} · {reference.bytes ?? 0} bytes ×
-                </button>
+                  {reference.mediaType ?? "file"} · {reference.bytes ?? 0} bytes
+                  <IconButton
+                    label={`Remove ${reference.mediaType ?? "file"}`}
+                    icon={<IconX size={14} />}
+                    onClick={() => setAttachments((current) => current.filter((item) => item.id !== reference.id))}
+                  />
+                </span>
               ))}
               <input
                 value={draft}
@@ -879,7 +889,7 @@ export function App() {
                   <SlotView slot="models.selector" data={{ models: modelList, model, session: active }} />
                 </div>
               )}
-              <button type="submit" className="u-btn-primary">Send</button>
+              <IconButton type="submit" label="Send" primary icon={<IconSend />} />
               {active && (
                 <button type="button" className="u-btn-secondary" onClick={() => void cancel(active).catch(e => setError(String(e)))}>
                   Cancel
