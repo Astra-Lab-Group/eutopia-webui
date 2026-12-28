@@ -317,8 +317,24 @@ pre,
 @media (min-width: 768px) {
   .u-shell { display: grid; grid-template-columns: 16rem minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
     height: 100vh; }
-  .u-shell[data-navigation-open="false"] { grid-template-columns: 0 minmax(0, 1fr); }
-  .u-shell[data-navigation-open="false"] .u-sidebar { display: none; }
+  /* A collapsed rail keeps a narrow icon column rather than disappearing (webui.md §The
+     left rail). It is still the rail and not a second navigation: the same buttons, with
+     their words hidden and their glyphs kept. Everything that carries words rather than a
+     glyph — the session list, the project field, the connection facts — gives up its width,
+     and is back when the rail opens. */
+  .u-shell[data-navigation-open="false"] { grid-template-columns: 3rem minmax(0, 1fr); }
+  .u-shell[data-navigation-open="false"] .u-sidebar {
+    display: flex; flex-direction: column; align-items: center;
+    width: auto; padding: var(--space-sm) var(--space-xs); gap: var(--space-xs);
+    overflow: hidden;
+  }
+  .u-shell[data-navigation-open="false"] .u-nav-label,
+  .u-shell[data-navigation-open="false"] .u-session-list,
+  .u-shell[data-navigation-open="false"] [data-slot="sidebar.projects"],
+  .u-shell[data-navigation-open="false"] .u-connection { display: none; }
+  .u-shell[data-navigation-open="false"] .u-nav-item {
+    justify-content: center; width: 2rem; padding: var(--space-xs); margin: 0;
+  }
   .u-shell[data-right-open="true"] { grid-template-columns: 16rem minmax(0, 1fr) minmax(16rem, 24rem); }
   .u-shell[data-right-open="true"][data-navigation-open="false"] { grid-template-columns: 0 minmax(0, 1fr) minmax(16rem, 24rem); }
   .u-topbar { grid-column: 1 / -1; }

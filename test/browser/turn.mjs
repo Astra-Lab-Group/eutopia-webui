@@ -778,6 +778,41 @@ async function approvalPreset(cdp, url, page) {
   console.log('PASS approval-preset');
 }
 
+// webui.md §The left rail: a collapsed rail keeps a narrow icon column rather than
+// disappearing. The rail is still the rail — the same buttons with their words hidden — so
+// navigation stays reachable by glyph instead of becoming a hole in the surface.
+async function railCollapse(cdp, url, page) {
+  const rail = '.u-sidebar';
+  const width = () => page.evaluate(`(() => { const n = document.querySelector('${rail}'); return n ? n.offsetWidth : -1; })()`);
+
+  assert.ok(await width() > 200, 'the rail starts open');
+  await page.click('[data-action="toggle-left"]');
+  await page.wait(`(() => { const n = document.querySelector('${rail}'); return n && n.offsetWidth > 0 && n.offsetWidth < 120; })()`);
+
+  // The entries survive the collapse as glyphs: the words are hidden, the buttons are not.
+  const entries = await page.evaluate(
+    `[...document.querySelectorAll('${rail} [data-action="open-page"]')].map(n => n.dataset.page)`);
+  assert.deepEqual([...entries].sort(), ['components', 'mcp', 'schedules', 'skills'],
+                   'the collapsed rail still offers every management entry it offered open');
+  assert.equal(await page.evaluate(`!!document.querySelector('${rail} [data-action="settings"]')`),
+               true, 'the collapsed rail still offers settings');
+  assert.equal(await page.evaluate(`(() => {
+    const label = document.querySelector('${rail} .u-nav-label');
+    return !label || getComputedStyle(label).display === 'none';
+  })()`), true, 'the words are hidden rather than the entries');
+
+  await page.screenshot('collapsed-rail');
+
+  // Opening it back puts the words and the session list back.
+  await page.click('[data-action="toggle-left"]');
+  await page.wait(`(() => { const n = document.querySelector('${rail}'); return n && n.offsetWidth > 200; })()`);
+  assert.equal(await page.evaluate(`(() => {
+    const label = document.querySelector('${rail} .u-nav-label');
+    return !!label && getComputedStyle(label).display !== 'none';
+  })()`), true, 'the words come back when the rail opens');
+  console.log('PASS rail-collapse');
+}
+
 try {
   if (artifacts) await mkdir(artifacts, { recursive: true });
   const url = await launch();
@@ -873,6 +908,7 @@ try {
     else if (scenario === 'model-choice') await modelChoice(cdp, url, page);
     else if (scenario === 'input-modes') await inputModes(cdp, url, page);
     else if (scenario === 'approval-preset') await approvalPreset(cdp, url, page);
+    else if (scenario === 'rail-collapse') await railCollapse(cdp, url, page);
     else {
       assert.ok(['shared-cancel', 'shared-answer', 'slow-attach'].includes(scenario));
       await sharedTurn(cdp, url, page, scenario);

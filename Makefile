@@ -57,6 +57,7 @@ browser-check: browser-prereq
 	node test/browser/turn.mjs model-choice
 	node test/browser/turn.mjs input-modes
 	node test/browser/turn.mjs approval-preset
+	node test/browser/turn.mjs rail-collapse
 
 # Every bilingual pair was edited together.
 pairing:

@@ -44,15 +44,19 @@ import { IconButton } from "./IconButton";
 import { ReasoningEffortSelect } from "./reasoning";
 import {
   IconArchive,
+  IconBook,
   IconClock,
+  IconComponents,
   IconHandStop,
   IconLayoutSidebarRight,
   IconMenu2,
   IconNavigation,
   IconPaperclip,
+  IconPlug,
   IconPlayerStop,
   IconPlus,
   IconSend,
+  IconSettings,
   IconX,
 } from "@tabler/icons-react";
 import { activeView, rememberView, showsViewBar, type ViewMemory } from "./views";
@@ -79,11 +83,14 @@ declareSurfaceContributions();
 
 // The management entries the left rail's top group shows. A page may be declared before the
 // harness capability it manages exists; a page with nothing behind it says so.
+// Each entry carries the glyph the collapsed rail shows (webui.md §The left rail: a collapsed
+// rail keeps a narrow icon column rather than disappearing), so the word and the glyph are the
+// same entry — not a second list the rail keeps in step with this one.
 const MANAGEMENT = [
-  { key: "components", title: "Components" },
-  { key: "mcp", title: "MCP" },
-  { key: "skills", title: "Skills" },
-  { key: "schedules", title: "Scheduled jobs" },
+  { key: "components", title: "Components", icon: <IconComponents size={16} /> },
+  { key: "mcp", title: "MCP", icon: <IconPlug size={16} /> },
+  { key: "skills", title: "Skills", icon: <IconBook size={16} /> },
+  { key: "schedules", title: "Scheduled jobs", icon: <IconClock size={16} /> },
 ];
 
 // A session's own title when it has one; otherwise the identifier is still what a
@@ -659,7 +666,8 @@ export function App() {
               className={page === m.key ? "u-nav-item u-nav-item-active" : "u-nav-item"}
               onClick={() => setPage(m.key)}
             >
-              {m.title}
+              {m.icon}
+              <span className="u-nav-label">{m.title}</span>
             </button>
           ))}
           <SlotView slot="sidebar.rail.top" data={{ sessions, active, page, setPage, select: (id: string) => void select(id) }} />
@@ -671,7 +679,7 @@ export function App() {
           style={{ margin: "var(--space-sm) 0" }}
         >
           <IconPlus />
-          New session
+          <span className="u-nav-label">New session</span>
         </button>
         {/* A project must exist before a session can belong to one (protocol.md §Projects),
             so the rail carries the one control that makes one. */}
@@ -816,7 +824,8 @@ export function App() {
             className={page === "settings" ? "u-nav-item u-nav-item-active" : "u-nav-item"}
             onClick={() => setPage("settings")}
           >
-            Settings
+            <IconSettings size={16} />
+            <span className="u-nav-label">Settings</span>
           </button>
           <SlotView slot="sidebar.rail.bottom" data={{ versions, active }} />
           <div className="u-connection" data-connection="backend">
