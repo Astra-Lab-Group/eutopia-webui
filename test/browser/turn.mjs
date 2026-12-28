@@ -763,6 +763,21 @@ async function inputModes(cdp, url, page) {
   console.log('PASS input-modes');
 }
 
+// protocol.md §Approval: a surface shows the approval preset the deployment runs, so a reader
+// knows what will be asked of them before anything is asked (approval.md §Presets: "The
+// surface may show which preset is in force"). The deployment names `manual`; the line must
+// say exactly that and nothing more — a preset is a name, never a prediction about a request.
+async function approvalPreset(cdp, url, page) {
+  const line = '[data-slot="conversation.status.approval"]';
+  await page.wait(`!!document.querySelector('${line}')`);
+  assert.equal(await page.evaluate(`document.querySelector('${line}').dataset.preset`), 'manual',
+               'the preset the deployment named is the one the surface shows');
+  assert.equal(await page.evaluate(`document.querySelector('${line}').innerText.trim()`),
+               'approval manual', 'the line names the preset and nothing else');
+  await page.screenshot('approval-preset');
+  console.log('PASS approval-preset');
+}
+
 try {
   if (artifacts) await mkdir(artifacts, { recursive: true });
   const url = await launch();
@@ -857,6 +872,7 @@ try {
     else if (scenario === 'attachment-cancel') await attachmentCancel(cdp, url, page);
     else if (scenario === 'model-choice') await modelChoice(cdp, url, page);
     else if (scenario === 'input-modes') await inputModes(cdp, url, page);
+    else if (scenario === 'approval-preset') await approvalPreset(cdp, url, page);
     else {
       assert.ok(['shared-cancel', 'shared-answer', 'slow-attach'].includes(scenario));
       await sharedTurn(cdp, url, page, scenario);

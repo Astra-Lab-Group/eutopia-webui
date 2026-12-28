@@ -18,6 +18,7 @@ import { UsageStatus } from "./usage.ts";
 import { QueueStatus } from "./queue.ts";
 import { JobsStatus } from "./jobs.ts";
 import { AgentsStatus, SubagentsPanel } from "./agents.ts";
+import { ApprovalStatus } from "./approval.ts";
 import { ConversationPane, TrajectoryView, type ConversationPaneData } from "./ConversationView.tsx";
 import { AuditView } from "./AuditView.tsx";
 
@@ -135,6 +136,18 @@ export function declareSurfaceContributions(): void {
     key: "agents",
     kind: "view",
     render: (data) => createElement(AgentsStatus, { entries: data?.ledger }) as ReactNode,
+  });
+
+  // The approval preset the deployment runs (protocol.md §Approval, approval.md §Presets).
+  // It is the deployment's fact rather than the session's, so the same line appears in every
+  // session: a reader is told what will be asked of them here before anything is. A
+  // deployment that named none draws nothing — the component answers null rather than a name
+  // nobody chose, which is the rule every other figure here follows.
+  declareContribution<{ approval?: string | null }>({
+    slot: "conversation.status",
+    key: "approval",
+    kind: "view",
+    render: (data) => createElement(ApprovalStatus, { preset: data?.approval }) as ReactNode,
   });
 
   // The right rail's tabs (webui.md §The right rail): content, files, terminal, subagents.

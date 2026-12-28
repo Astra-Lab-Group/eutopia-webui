@@ -85,7 +85,10 @@
                                             (label "Scripted model")
                                             (provider "scripted")
                                             (reasoning (minimal standard heavy))))))))
-              (component (id approval) (config ((ask-for (run-command)))))
+              ;; protocol.md §Approval: a surface shows the preset in force, so the deployment
+              ;; has to name one for there to be a figure. `manual` runs an empty chain — the
+              ;; same as naming none — so this changes what is drawn, not what is asked.
+              (component (id approval) (config ((preset "manual") (ask-for (run-command)))))
               (component (id attachment) (config ((root ,attachment-root))))
               (component (id tool-terminal) (config ((workspace ,workspace))))))
            port)))

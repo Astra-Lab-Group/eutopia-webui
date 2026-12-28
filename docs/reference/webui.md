@@ -306,6 +306,14 @@ nothing for it: a total with no source is a claim about the deployment that nobo
 jobs line at all — an ordinary conversation never grows a line for a capability it is not
 using — and a line saying "0 jobs" would be a claim about a state nobody reported.
 
+**The approval line is the `approval-preset` answer** ([protocol](https://github.com/Astra-Lab-Group/eutopia/blob/master/docs/reference/protocol.md)
+§Approval): the approval preset the deployment runs. It is the deployment's fact rather than
+the session's, so the same line appears in every session — a reader is told what will be asked
+of them here before anything is asked. A deployment that named no preset shows no line at all:
+there is no preset in force, and a name nobody chose is not a figure to draw. The line names
+the preset and nothing else — which of the six is in force says nothing about what any one
+request will be answered with.
+
 **The input's button groups are: attachments | text | reasoning effort and model | interrupt,
 steer, queue | send, cancel.** Interrupt, steer and queue are the input modes the protocol
 already names (`input-modes`); the interface passes the reader's choice out and substitutes no

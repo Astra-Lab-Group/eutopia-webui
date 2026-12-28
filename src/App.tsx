@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   attach,
+  approvalPreset,
   cancel,
   closeSession,
   fork,
@@ -491,6 +492,13 @@ export function App() {
   // shows what it stated; a build that supplied no version shows as unknown rather than as an
   // empty value (webui.md §Version and connection facts).
   const [peerFacts, setPeerFacts] = useState<{ versions?: { release?: string; commit?: string; dirty?: string } }>({});
+  // The approval preset is the deployment's fact, not a session's (protocol.md §Approval), so
+  // it is read once the way the handshake's own facts are — the same value in every session,
+  // and nothing to re-read when a session changes.
+  const [approval, setApproval] = useState<string | null>(null);
+  useEffect(() => {
+    approvalPreset().then(setApproval).catch(() => setApproval(null));
+  }, []);
   useEffect(() => {
     peer()
       .then((facts) => setPeerFacts(facts ?? {}))
@@ -586,6 +594,7 @@ export function App() {
     usage: usageSummary,
     queue: queueSummary,
     jobs: jobsSummary,
+    approval,
     ledger,
   };
 

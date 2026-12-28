@@ -7,6 +7,7 @@ import { readingOf, type PressureReading } from "./pressure.ts";
 import { usageOf, type UsageTotals } from "./usage.ts";
 import { queueOf, type QueueState } from "./queue.ts";
 import { jobsOf, type JobsState } from "./jobs.ts";
+import { presetOf } from "./approval.ts";
 import { skillsOf, type SkillsCatalogue } from "./skills.ts";
 import { trajectoryOf, type TrajectoryPage } from "./trajectory.ts";
 import { mcpServersOf, type McpServers } from "./mcp.ts";
@@ -280,6 +281,18 @@ export function projectMove(session: string, project: string | null = null): Pro
 export function scheduleList(): Promise<ScheduleList | null> {
   return rpc<Record<string, unknown> | null>("schedule-list", {})
     .then((raw) => schedulesOf(raw))
+    .catch(() => null);
+}
+
+/**
+ * The approval preset the deployment runs (protocol.md §Approval). It is the deployment's
+ * property, so it is the same for every session; a deployment that named none answers an
+ * empty object and this reads null — an absence, not a name the surface made up.
+ */
+export function approvalPreset(): Promise<string | null> {
+  // The one reading of the wire's `{ preset? }`: the surface never parses it itself.
+  return rpc<unknown>("approval-preset", {})
+    .then((raw) => presetOf(raw))
     .catch(() => null);
 }
 

@@ -56,6 +56,7 @@ browser-check: browser-prereq
 	node test/browser/turn.mjs attachment-cancel
 	node test/browser/turn.mjs model-choice
 	node test/browser/turn.mjs input-modes
+	node test/browser/turn.mjs approval-preset
 
 # Every bilingual pair was edited together.
 pairing:
