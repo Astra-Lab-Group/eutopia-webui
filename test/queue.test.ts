@@ -17,8 +17,10 @@ test("the wire's items are read as the interface's", () => {
 });
 
 test("only the two modes that wait are shown as waiting", () => {
-  // protocol.md §Queue: `interrupt` never enters the inbox, so it is never on the wire; a
-  // mode the interface does not know is not a waiting message either.
+  // input-modes.md §The three behaviours, in order: the interrupt itself is not a message and
+  // is never on the wire — the message it carries waits as a `queue` entry, which is shown,
+  // because what waits is what `session-queue` reads out of the inbox. A mode the interface
+  // does not know is not a waiting message either.
   const q = queueOf({ items: [{ mode: "interrupt", text: "stop" }, { mode: "nonsense", text: "x" }] });
   assert.deepEqual(q, { items: [] });
 });

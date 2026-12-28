@@ -701,6 +701,68 @@ async function independentTurns(cdp, url, page) {
   console.log('PASS isolated cancel, refusal without a write, two approvals and identical history');
 }
 
+// input-modes.md §Whether a turn is running decides what is available: the three modes are
+// offered only while a turn runs, and with no turn running the surface offers a plain send.
+// What the reader picks travels on the wire — this reads the page's own request rather than
+// assuming it, because a control that renders and does not send is a control that lies.
+// input-modes.md §Whether a turn is running decides what is available: the three modes are
+// offered only while a turn runs, and with no turn running the surface offers a plain send.
+// What the reader picks travels on the wire — this reads the page's own request rather than
+// assuming it, because a control that renders and does not send is a control that lies.
+async function inputModes(cdp, url, page) {
+  const approval = '[data-request-kind="approval"]';
+  const modes = '[data-region="composer-modes"]';
+
+  // No turn runs, so no mode is offered: the group is absent rather than drawn with a mode
+  // the loop would refuse.
+  assert.equal(await page.evaluate(`!!document.querySelector('${modes}')`), false,
+               'with no turn running the surface offers a plain send');
+
+  // What the page itself puts on the wire, read off its own fetches.
+  await page.evaluate(`(() => {
+    window.__prompts = [];
+    const original = window.fetch;
+    window.fetch = function (...args) {
+      const init = args[1];
+      if (init && typeof init.body === 'string' && init.body.includes('session-prompt')) {
+        window.__prompts.push(init.body);
+      }
+      return original.apply(this, args);
+    };
+  })()`);
+  await page.submit('write and read');
+  // A plain send carries no mode: an absent mode is the ordinary send, not a claim.
+  await page.wait(`window.__prompts.length > 0`);
+  assert.equal(await page.evaluate(`window.__prompts[0].includes('"mode"')`), false,
+               'a plain send carries no mode');
+
+  // The turn runs, so the group appears with the three modes, interrupt in force.
+  await page.wait(`!!document.querySelector('${approval}')`);
+  await page.wait(`!!document.querySelector('${modes}')`);
+  const offered = await page.evaluate(
+    `[...document.querySelectorAll('${modes} [role="radio"]')].map(b => [b.dataset.mode, b.getAttribute('aria-checked')])`);
+  assert.deepEqual(offered, [['interrupt', 'true'], ['steer', 'false'], ['queue', 'false']],
+                   'while a turn runs the three modes are offered, interrupt in force');
+
+  // The reader's choice replaces it.
+  await page.click('[data-action="mode-steer"]');
+  await page.wait(`document.querySelector('[data-action="mode-steer"]').getAttribute('aria-checked') === 'true'`);
+  assert.equal(await page.evaluate(`document.querySelector('[data-action="mode-interrupt"]').getAttribute('aria-checked')`),
+               'false', 'choosing one mode releases the one it replaced');
+
+  // It travels: the page's own next request carries the choice.
+  await page.submit('second thing');
+  await page.wait(`window.__prompts.some(b => b.includes('"mode":"steer"'))`);
+
+  // Ending the turn ends the offer. Cancel stops the run at once (protocol.md §Session), and
+  // a steer waits in the inbox rather than becoming a turn of its own — so nothing restarts
+  // the run and the group goes with it. This is the other half of "only while a turn runs".
+  await page.click('[data-action="cancel-turn"]');
+  await page.wait(`!document.querySelector('${modes}')`);
+  await page.screenshot('input-modes');
+  console.log('PASS input-modes');
+}
+
 try {
   if (artifacts) await mkdir(artifacts, { recursive: true });
   const url = await launch();
@@ -794,6 +856,7 @@ try {
     else if (scenario === 'attachment-round-trip') await attachmentRoundTrip(cdp, url, page);
     else if (scenario === 'attachment-cancel') await attachmentCancel(cdp, url, page);
     else if (scenario === 'model-choice') await modelChoice(cdp, url, page);
+    else if (scenario === 'input-modes') await inputModes(cdp, url, page);
     else {
       assert.ok(['shared-cancel', 'shared-answer', 'slow-attach'].includes(scenario));
       await sharedTurn(cdp, url, page, scenario);

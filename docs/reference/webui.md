@@ -309,7 +309,9 @@ using — and a line saying "0 jobs" would be a claim about a state nobody repor
 **The input's button groups are: attachments | text | reasoning effort and model | interrupt,
 steer, queue | send, cancel.** Interrupt, steer and queue are the input modes the protocol
 already names (`input-modes`); the interface passes the reader's choice out and substitutes no
-mode of its own.
+mode of its own. The three are offered only while a turn runs: with no turn running the group
+is absent and Send is the ordinary send, because every mode presupposes a turn to steer,
+interrupt or follow (`input-modes` §Whether a turn is running decides what is available).
 
 **The right rail is an edge panel, and it yields first.** Content, files, terminal and
 subagents are its tabs, each a key of `sidebar.right.tab`. When space runs short the right rail

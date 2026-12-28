@@ -3,7 +3,7 @@
 // (docs/reference/webui.md). The window's edges are slots (slots.md §The window around
 // the conversation): a feature contributes to the frame rather than being hard-coded in it.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   attach,
   cancel,
@@ -41,11 +41,34 @@ import { declareSurfaceContributions } from "./contributions";
 import { PendingRequests, TodoDock } from "./ConversationView";
 import { IconButton } from "./IconButton";
 import { ReasoningEffortSelect } from "./reasoning";
-import { IconArchive, IconLayoutSidebarRight, IconMenu2, IconPaperclip, IconPlayerStop, IconPlus, IconSend, IconX } from "@tabler/icons-react";
+import {
+  IconArchive,
+  IconClock,
+  IconHandStop,
+  IconLayoutSidebarRight,
+  IconMenu2,
+  IconNavigation,
+  IconPaperclip,
+  IconPlayerStop,
+  IconPlus,
+  IconSend,
+  IconX,
+} from "@tabler/icons-react";
 import { activeView, rememberView, showsViewBar, type ViewMemory } from "./views";
 import { dotState, peerVersionFacts, sessionState, versionFacts } from "./surface";
 import { groupByProject, affiliationOf, type Project } from "./projects";
+import { availableModes, modeFor, type InputMode } from "./modes.ts";
 import { projectCreate, projectList, projectMove } from "./api";
+
+// What each input mode is called where a reader reads it: the tooltip and what assistive
+// technology announces. The glyphs are deliberately distinct from Cancel's stop — interrupt
+// stops the turn, steer guides it, queue waits for it to end — because two controls that
+// look alike are one control.
+const MODE_LABELS: Record<InputMode, { label: string; icon: ReactNode }> = {
+  interrupt: { label: "Interrupt the turn", icon: <IconHandStop size={16} /> },
+  steer: { label: "Steer the running turn", icon: <IconNavigation size={16} /> },
+  queue: { label: "Queue for after this turn", icon: <IconClock size={16} /> },
+};
 
 // The places this surface announces; a contribution fills one.
 declareSurface();
@@ -149,8 +172,18 @@ export function App() {
     subscription.current = null;
   }, []);
 
+  // Which session the stream says has a turn in flight. An update that is not `done` begins
+  // one and `done` ends it, so this is the stream's own report rather than a guess; the
+  // session list is the other report and is refreshed at the two moments it can change (a
+  // session chosen, a turn that reported `done`), so the two never disagree for long
+  // (input-modes.md §Whether a turn is running decides what is available; webui.md §The
+  // interface infers no state beyond the stream).
+  const [runningTurn, setRunningTurn] = useState<string | null>(null);
+
   const select = useCallback(async (id: string) => {
     subscription.current?.();
+    setRunningTurn(null);
+    listSessions().then(setSessions).catch(() => {});
     setActive(null);
     setLoadedFor(null);
     setError(null);
@@ -166,7 +199,17 @@ export function App() {
         return;
       } else if (ev.type === "update") {
         if (ev.update.seq <= boundary) return;
-        if (ev.update.kind === "done") setRequests([]);
+        if (ev.update.kind === "done") {
+          setRequests([]);
+          // The turn is over: the session list is refreshed so the state dot and the input
+          // modes both stop claiming a turn nobody is running any more.
+          setRunningTurn(null);
+          listSessions().then(setSessions).catch(() => {});
+        } else {
+          // The same value again is a no-op for React, so a stream of deltas costs nothing
+          // beyond the re-render the deltas already cause.
+          setRunningTurn((current) => (current === id ? current : id));
+        }
         setPaged((p) => ({ ...p, conversation: fold(p.conversation, [ev.update]).conversation }));
       } else if (ev.type === "settled") {
         setRequests(r => r.filter(x => x.id !== ev.id));
@@ -328,18 +371,33 @@ export function App() {
     [active, select],
   );
 
+  // input-modes.md §Whether a turn is running decides what is available: a surface offers
+  // `steer`, `interrupt` and `queue` only while a turn runs, and when no turn runs it offers
+  // a plain send. A surface that offers a mode the state does not support is offering a
+  // message the loop will refuse, so the group below is drawn from this session's own state
+  // rather than being a fixed part of the shell.
+  const [inputMode, setInputMode] = useState<InputMode>("interrupt");
+  const turnRunning =
+    runningTurn === active ||
+    sessionState(sessions.find((s) => s.id === active)?.state) === "running";
+  const offeredModes = availableModes(turnRunning);
+
   const send = useCallback(async () => {
     if (!active || (!draft.trim() && attachments.length === 0) || uploadProgress) return;
     const text = draft;
     const sentAttachments = attachments;
+    // input-modes.md §Whether a turn is running decides what is available: the mode travels
+    // only while a turn runs. With no turn running the mode is absent, and a prompt with no
+    // mode is the ordinary send rather than a claim about a turn nobody reported.
+    const mode = modeFor(turnRunning, inputMode);
     setDraft("");
     try {
-      await prompt(active, text, undefined, sentAttachments);
+      await prompt(active, text, mode, sentAttachments);
       setAttachments((current) => current.filter((item) => !sentAttachments.some((sent) => sent.id === item.id)));
     } catch (e: unknown) {
       setError(String(e));
     }
-  }, [active, attachments, draft, uploadProgress]);
+  }, [active, attachments, draft, uploadProgress, turnRunning, inputMode]);
 
   const closeTab = useCallback(async () => {
     if (!active) return;
@@ -950,6 +1008,33 @@ export function App() {
                     }}
                   />
                   <SlotView slot="models.selector" data={{ models: modelList, model, session: active }} />
+                </div>
+              )}
+              {/* The input modes: offered only while a turn runs, because each one presupposes a
+                  turn to steer, interrupt or follow (input-modes.md §Whether a turn is running
+                  decides what is available). With no turn running this group is absent and Send
+                  is the ordinary send — offering a mode the state does not support offers a
+                  message the loop will refuse. */}
+              {offeredModes.length > 0 && (
+                <div
+                  className="u-composer-modes"
+                  role="radiogroup"
+                  aria-label="Input mode"
+                  data-region="composer-modes"
+                >
+                  {offeredModes.map((mode) => (
+                    <IconButton
+                      key={mode}
+                      label={MODE_LABELS[mode].label}
+                      icon={MODE_LABELS[mode].icon}
+                      role="radio"
+                      aria-checked={inputMode === mode}
+                      data-action={`mode-${mode}`}
+                      data-mode={mode}
+                      className={inputMode === mode ? "is-selected" : undefined}
+                      onClick={() => setInputMode(mode)}
+                    />
+                  ))}
                 </div>
               )}
               <IconButton type="submit" label="Send" primary icon={<IconSend />} />

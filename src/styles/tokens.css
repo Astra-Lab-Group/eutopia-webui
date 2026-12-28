@@ -256,6 +256,17 @@ pre,
 .u-composer-right { display: flex; align-items: center; gap: var(--space-xs); flex: 0 0 auto; }
 .u-composer-entry { flex: 1 1 auto; min-width: 6rem; }
 
+/* The input modes as one group, drawn between the model and Send (webui.md §The composer's
+   button groups). It exists only while a turn runs, and exactly one mode is in force: the
+   selected one is filled so a reader can tell what the next Send will carry. */
+.u-composer-modes { display: flex; align-items: center; flex: 0 0 auto;
+  border: 1px solid var(--color-border); border-radius: var(--radius-sm); overflow: hidden; }
+.u-composer-modes .u-btn-icon { border: 0; border-left: 1px solid var(--color-border);
+  border-radius: 0; }
+.u-composer-modes .u-btn-icon:first-child { border-left: 0; }
+.u-composer-modes .u-btn-icon.is-selected { background: var(--color-text); color: var(--color-background); }
+.u-composer-modes .u-btn-icon.is-selected:hover { background: var(--color-text); color: var(--color-background); }
+
 /* The right rail: an edge-anchored panel that yields space before the centre does. */
 .u-rightrail { min-width: 0; overflow: auto; background: var(--color-surface);
   border-left: 1px solid var(--color-border); display: flex; flex-direction: column; }
