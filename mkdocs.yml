@@ -1,5 +1,6 @@
 site_name: eutopia-webui
 site_description: The interface itself — what the user sees and what the user does.
+site_url: https://astra-lab-group.github.io/eutopia-webui/
 repo_url: https://github.com/Astra-Lab-Group/eutopia-webui
 
 theme:
