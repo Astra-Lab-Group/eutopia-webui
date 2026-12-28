@@ -4,11 +4,12 @@
 
 SHELL := bash
 
-.PHONY: check docs contract design build slot-tests site clean browser-check browser-prereq
+.PHONY: check docs contract design build slot-tests site clean browser-check browser-prereq test
 
 # The documents themselves: they hold together, and they say what the
 # architecture says about this repository. Nothing here needs an implementation.
 docs: pairing contracts
+test: contract design build
 
 # The contracts as executable assertions, against the implementation.
 contract: slot-tests
@@ -27,7 +28,7 @@ build:
 slot-tests:
 	node --test test/*.test.ts
 
-check: docs contract design build
+check: docs test
 
 browser-prereq:
 	@test -n "$${EUTOPIA_BROWSER:-}" || { echo "EUTOPIA_BROWSER must name the pinned test browser or wrapper" >&2; exit 2; }
