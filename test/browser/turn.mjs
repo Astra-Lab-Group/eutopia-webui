@@ -499,6 +499,60 @@ async function forkAndRewind(cdp, url, page) {
   console.log('PASS fork-and-rewind');
 }
 
+// protocol.md §Models: a session's model is its own choice, and the composer shows the
+// choice in force for the session rather than what the last session left behind. The
+// fixture's deployment names one model with three reasoning efforts (harness.scm), so the
+// selector must offer exactly those and the choice must survive a reload — the session
+// summary carries it.
+async function modelChoice(cdp, url, page) {
+  const selectModel = async value => page.evaluate(`(() => {
+    const sel = document.querySelector('#model-select');
+    sel.value = ${JSON.stringify(value)};
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    return sel.value;
+  })()`);
+  const options = await page.wait(`(() => {
+    const sel = document.querySelector('#model-select');
+    return sel ? [...sel.options].map(o => o.value) : false;
+  })()`);
+  assert.deepEqual(options, ['', 'scripted'], 'the model selector offers the deployment\'s models');
+  // A model that names no efforts draws no control: before a model is chosen there is no
+  // reasoning selector, because no model in force names any effort.
+  assert.equal(await page.evaluate(`!!document.querySelector('[aria-label="Reasoning effort"]')`), false);
+
+  await selectModel('scripted');
+  const efforts = await page.wait(`(() => {
+    const sel = document.querySelector('[aria-label="Reasoning effort"]');
+    return sel ? [...sel.options].map(o => o.value) : false;
+  })()`);
+  assert.deepEqual(efforts, ['', 'minimal', 'standard', 'heavy'],
+    'the reasoning selector follows the model\'s own description');
+
+  await page.evaluate(`(() => {
+    const sel = document.querySelector('[aria-label="Reasoning effort"]');
+    sel.value = 'heavy';
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+    return sel.value;
+  })()`);
+
+  // The session's summary carries the choice, so a reload comes back to it.
+  await page.send('Page.reload');
+  await page.wait(`!!document.querySelector('[data-action="new-session"]')`);
+  // The sidebar list is fetched after the app mounts; the row is there once it answers.
+  await page.wait(`!!document.querySelector('[data-session="${page.sid}"]')`);
+  await page.click(`[data-session="${page.sid}"]`);
+  await page.wait(`document.querySelector('.u-session-row-active')?.dataset.session === ${JSON.stringify(page.sid)}`);
+  const after = await page.wait(`(() => {
+    const model = document.querySelector('#model-select');
+    const effort = document.querySelector('[aria-label="Reasoning effort"]');
+    if (!model || !effort) return false;
+    return { model: model.value, effort: effort.value };
+  })()`);
+  assert.deepEqual(after, { model: 'scripted', effort: 'heavy' },
+    'a reload keeps the session\'s model and effort');
+  console.log('PASS model-choice');
+}
+
 async function attachmentRoundTrip(cdp, url, page) {
   const path = join(temp, 'browser-attachment.txt');
   const content = 'attachment bytes from Chromium\n' + 'x'.repeat(1_048_600);
@@ -739,6 +793,7 @@ try {
     else if (scenario === 'fork-and-rewind') await forkAndRewind(cdp, url, page);
     else if (scenario === 'attachment-round-trip') await attachmentRoundTrip(cdp, url, page);
     else if (scenario === 'attachment-cancel') await attachmentCancel(cdp, url, page);
+    else if (scenario === 'model-choice') await modelChoice(cdp, url, page);
     else {
       assert.ok(['shared-cancel', 'shared-answer', 'slow-attach'].includes(scenario));
       await sharedTurn(cdp, url, page, scenario);

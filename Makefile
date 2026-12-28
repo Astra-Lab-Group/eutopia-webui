@@ -54,6 +54,7 @@ browser-check: browser-prereq
 	node test/browser/turn.mjs fork-and-rewind
 	node test/browser/turn.mjs attachment-round-trip
 	node test/browser/turn.mjs attachment-cancel
+	node test/browser/turn.mjs model-choice
 
 # Every bilingual pair was edited together.
 pairing:
