@@ -75,8 +75,16 @@
              (profile web)
              (patch
               (component (id llm)
+                         ;; protocol.md §Models: the deployment's document names each model
+                         ;; with its own description. The scripted model names three reasoning
+                         ;; efforts so the composer's selector has a contract to follow; a
+                         ;; model that named none would draw no control at all.
                          (config ((format browser-script) (model "scripted")
-                                  (endpoint "memory://") (window 200000))))
+                                  (endpoint "memory://") (window 200000)
+                                  (models (((id "scripted")
+                                            (label "Scripted model")
+                                            (provider "scripted")
+                                            (reasoning (minimal standard heavy))))))))
               (component (id approval) (config ((ask-for (run-command)))))
               (component (id attachment) (config ((root ,attachment-root))))
               (component (id tool-terminal) (config ((workspace ,workspace))))))

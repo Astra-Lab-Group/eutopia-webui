@@ -14,11 +14,20 @@ import { createdProjectOf, projectsOf, type Project } from "./projects.ts";
 import { schedulesOf, type ScheduleList } from "./schedules.ts";
 
 
+export interface SessionModelChoice {
+  provider?: string;
+  model?: string;
+  reasoning?: string;
+}
+
 export interface SessionSummary {
   id: string;
   state?: string;
   title?: string;
   lastActivity?: number;
+  /** protocol.md §Session list: the model in force for the session, or absent when the
+   *  session has made no choice and the deployment's default is in force. */
+  model?: SessionModelChoice;
 }
 
 export interface HistoryItem {

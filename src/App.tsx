@@ -40,6 +40,7 @@ import { SlotView, KeyedSlotView } from "./slotview";
 import { declareSurfaceContributions } from "./contributions";
 import { PendingRequests, TodoDock } from "./ConversationView";
 import { IconButton } from "./IconButton";
+import { ReasoningEffortSelect } from "./reasoning";
 import { IconArchive, IconLayoutSidebarRight, IconMenu2, IconPaperclip, IconPlayerStop, IconPlus, IconSend, IconX } from "@tabler/icons-react";
 import { activeView, rememberView, showsViewBar, type ViewMemory } from "./views";
 import { dotState, peerVersionFacts, sessionState, versionFacts } from "./surface";
@@ -96,6 +97,10 @@ function ManagementPage({ page }: { page: string }) {
 
 export function App() {
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  // The latest session list, readable from a callback that must not be re-created when the
+  // list changes (select is a dependency of four effects; re-creating it would re-run them).
+  const sessionsRef = useRef<SessionSummary[]>([]);
+  sessionsRef.current = sessions;
   // The projects the deployment holds (protocol.md §Projects). A session belongs to one by a
   // relation; the roster is what the list is grouped by.
   const [projects, setProjects] = useState<Project[]>([]);
@@ -113,6 +118,11 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [modelList, setModelList] = useState<ModelEntry[]>([]);
   const [model, setModel] = useState<string>("");
+  // The reasoning effort in force, one of the levels the selected model lists. A model that
+  // names no levels offers no choice, and the selection stays empty — an empty effort means
+  // the deployment's own default, not a level the interface guessed (protocol.md §Models:
+  // the model's description names its efforts; the deployment decides what omission means).
+  const [reasoning, setReasoning] = useState<string>("");
   const [paged, setPaged] = useState<Paged>({ conversation: [], cursor: null, hasMore: false });
   // Which page the centre shows: the conversation (`conversation`) or a management page.
   const [page, setPage] = useState<string>("conversation");
@@ -185,6 +195,13 @@ export function App() {
       else apply(ev);
     });
     subscription.current = off;
+    // protocol.md §Session list: the session's own model choice is in its summary. Reading it
+    // back is what makes the composer show the model and effort in force for THIS session
+    // rather than whatever the last session left behind; a session with no choice leaves the
+    // deployment's default, which is what empty state already means.
+    const chosen = sessionsRef.current.find((s) => s.id === id)?.model;
+    setModel(chosen?.model ?? "");
+    setReasoning(chosen?.reasoning ?? "");
     try {
       const page: Page = await attach(id);
       if (subscription.current !== off) return;
@@ -894,6 +911,9 @@ export function App() {
                     onChange={(e) => {
                       const id = e.target.value;
                       setModel(id);
+                      // A new model may list different efforts; the old one may not exist
+                      // there, so the effort falls back to the deployment's default.
+                      setReasoning("");
                       const entry = modelList.find((m) => m.id === id);
                       if (active && entry) void selectModel(active, entry.provider ?? "", id);
                     }}
@@ -905,6 +925,16 @@ export function App() {
                       </option>
                     ))}
                   </select>
+                  <ReasoningEffortSelect
+                    model={modelList.find((m) => m.id === model) ?? null}
+                    effort={reasoning}
+                    onChoose={(effort) => {
+                      setReasoning(effort);
+                      const entry = modelList.find((m) => m.id === model);
+                      if (active && entry)
+                        void selectModel(active, entry.provider ?? "", model, effort || undefined);
+                    }}
+                  />
                   <SlotView slot="models.selector" data={{ models: modelList, model, session: active }} />
                 </div>
               )}
