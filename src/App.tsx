@@ -359,6 +359,20 @@ export function App() {
 
   const [narrowViewport, setNarrowViewport] = useState(() => window.matchMedia("(max-width: 767px)").matches);
   const [rightOpen, setRightOpen] = useState(false);
+  // The right rail's tabs (webui.md §The right rail): each key of `sidebar.right.tab` is a
+  // tab, drawn from what is registered rather than from a list the shell keeps. A rail with
+  // no contributions shows the honest line below instead of an empty panel.
+  const rightTabs = useMemo(
+    () =>
+      contributionsOf("sidebar.right.tab")
+        .filter((c) => typeof c.key === "string" && typeof c.title === "string")
+        .map((c) => ({ key: c.key as string, title: c.title as string })),
+    [],
+  );
+  const [rightTab, setRightTab] = useState<string>("");
+  const chosenRightTab = rightTabs.some((t) => t.key === rightTab)
+    ? rightTab
+    : (rightTabs[0]?.key ?? "");
   // A narrow viewport opens with the rail closed: it would cover the conversation.
   const [leftOpen, setLeftOpen] = useState(() => !window.matchMedia("(max-width: 767px)").matches);
   useEffect(() => {
@@ -963,8 +977,27 @@ export function App() {
       </main>
       {rightOpen && (
         <aside className="u-rightrail" data-navigation="right">
-          <KeyedSlotView slot="sidebar.right.tab" slotKey="session" data={sessionContext} />
-          {contributionsOf("sidebar.right.tab").length === 0 && (
+          {rightTabs.length > 0 && (
+            <nav className="u-righttabs" role="tablist">
+              {rightTabs.map((t) => (
+                <button
+                  key={t.key}
+                  role="tab"
+                  data-action="choose-right-tab"
+                  data-right-tab={t.key}
+                  aria-selected={chosenRightTab === t.key}
+                  className={chosenRightTab === t.key ? "u-righttab u-righttab-active" : "u-righttab"}
+                  onClick={() => setRightTab(t.key)}
+                >
+                  {t.title}
+                </button>
+              ))}
+            </nav>
+          )}
+          {chosenRightTab !== "" && (
+            <KeyedSlotView slot="sidebar.right.tab" slotKey={chosenRightTab} data={sessionContext} />
+          )}
+          {rightTabs.length === 0 && (
             <div style={{ padding: "var(--space-md)", color: "var(--color-text-muted)" }}>
               No right-rail panel yet.
             </div>

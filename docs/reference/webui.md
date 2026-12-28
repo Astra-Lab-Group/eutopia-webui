@@ -315,6 +315,16 @@ mode of its own.
 subagents are its tabs, each a key of `sidebar.right.tab`. When space runs short the right rail
 collapses before the centre gives up any width.
 
+**A tab is drawn from what is registered, and a tab with nothing behind it is not drawn.** The
+strip is the contributions of `sidebar.right.tab`, not a list the shell keeps. Of the four,
+only subagents has a reading the protocol carries today — a child's liveness is in the record's
+own ledger (`plugin:subagents/live`, `plugin:subagents/reclaimed`), read through
+`session-trajectory`. The subagents panel lists the children that are still live with their
+provider and task, subtracts the ones already reclaimed, and a session that started none says
+so in a sentence rather than showing a count nobody reported. The other tabs are absent until a
+capability answers for them: a rail with no contributions says so in one line instead of
+drawing an empty panel.
+
 **A management page is a key of `main`, not a hard-coded page.** A page may exist before the
 harness capability it manages does: **a page with nothing behind it says so, and shows no
 number and no state the protocol did not give.** When the protocol carries the capability, the

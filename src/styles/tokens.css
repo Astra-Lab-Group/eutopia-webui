@@ -258,7 +258,32 @@ pre,
 
 /* The right rail: an edge-anchored panel that yields space before the centre does. */
 .u-rightrail { min-width: 0; overflow: auto; background: var(--color-surface);
-  border-left: 1px solid var(--color-border); }
+  border-left: 1px solid var(--color-border); display: flex; flex-direction: column; }
+
+/* The rail's tab strip: a key of `sidebar.right.tab` is a tab, drawn from what is registered
+   rather than from a list the shell keeps (webui.md §The right rail). */
+.u-righttabs { display: flex; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--color-border); flex: 0 0 auto; }
+.u-righttab { flex: 0 0 auto; width: auto; padding: var(--space-xs) var(--space-sm);
+  border: 1px solid transparent; border-radius: 4px; background: none; color: var(--color-text-muted);
+  font-size: var(--font-size-small); cursor: pointer; }
+.u-righttab:hover { background: var(--color-border); color: var(--color-text); }
+.u-righttab-active { color: var(--color-text); border-color: var(--color-border);
+  background: var(--color-border); }
+
+/* The rail's panel: the content of the chosen tab. */
+.u-rightpanel { padding: var(--space-sm) var(--space-md); font-size: var(--font-size-small);
+  display: flex; flex-direction: column; gap: var(--space-xs); }
+.u-rightpanel-title { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted);
+  font-weight: 600; }
+.u-rightpanel-empty { margin: 0; color: var(--color-text-muted); }
+.u-rightpanel-list { list-style: none; padding: 0; margin: 0; display: flex;
+  flex-direction: column; gap: var(--space-xs); }
+.u-rightpanel-list li { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: baseline; }
+.u-subagent-id { font-family: monospace; }
+.u-subagent-provider { color: var(--color-text-muted); }
+.u-subagent-task { flex: 1 1 100%; color: var(--color-text-muted); }
+.u-rightpanel-note { margin: 0; color: var(--color-text-muted); }
 
 /* The pending requests: anchored above the composer, never scrolled away. */
 .u-pending { display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--space-sm) var(--space-md);

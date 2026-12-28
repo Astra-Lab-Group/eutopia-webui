@@ -153,3 +153,51 @@ export function AgentsStatus({ entries }: { entries?: unknown }) {
     parts.join(" · "),
   );
 }
+
+
+/**
+ * The subagents panel in the right rail (`sidebar.right.tab`, key `subagents`).
+ *
+ * webui.md §The right rail: "Content, files, terminal and subagents are its tabs". This is
+ * the one of the four the protocol carries a reading for — a child's liveness is recorded
+ * under the component's own namespace (`plugin:subagents/live`, `plugin:subagents/reclaimed`)
+ * and the ledger is where it is read. The other tabs have nothing behind them yet, and a tab
+ * with nothing behind it says so rather than showing a number nobody answered.
+ *
+ * A session that started no child shows that plainly, and a child already reclaimed is not
+ * listed as live: the record keeps both entries and the reading subtracts them.
+ */
+export function SubagentsPanel({ entries }: { entries?: unknown }) {
+  const state = agentStateOf(Array.isArray(entries) ? entries : null);
+  return createElement(
+    "section",
+    { "data-slot": "sidebar.right.tab", "data-key": "subagents", className: "u-rightpanel" },
+    createElement("h3", { className: "u-rightpanel-title" }, "Subagents"),
+    state.live.length === 0 && state.reclaimed === 0
+      ? createElement(
+          "p",
+          { className: "u-rightpanel-empty", "data-empty": "subagents" },
+          "This session has started no subagent.",
+        )
+      : createElement(
+          "ul",
+          { className: "u-rightpanel-list" },
+          ...state.live.map((child) =>
+            createElement(
+              "li",
+              { key: child.id, "data-subagent": child.id, "data-state": "live" },
+              createElement("span", { className: "u-subagent-id" }, child.id),
+              child.provider ? createElement("span", { className: "u-subagent-provider" }, child.provider) : null,
+              child.task ? createElement("span", { className: "u-subagent-task" }, child.task) : null,
+            ),
+          ),
+        ),
+    state.reclaimed > 0
+      ? createElement(
+          "p",
+          { className: "u-rightpanel-note", "data-reclaimed": String(state.reclaimed) },
+          `${state.reclaimed} reclaimed`,
+        )
+      : null,
+  );
+}

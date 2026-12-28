@@ -17,7 +17,7 @@ import { PressureStatus } from "./pressure.ts";
 import { UsageStatus } from "./usage.ts";
 import { QueueStatus } from "./queue.ts";
 import { JobsStatus } from "./jobs.ts";
-import { AgentsStatus } from "./agents.ts";
+import { AgentsStatus, SubagentsPanel } from "./agents.ts";
 import { ConversationPane, TrajectoryView, type ConversationPaneData } from "./ConversationView.tsx";
 import { AuditView } from "./AuditView.tsx";
 
@@ -135,6 +135,18 @@ export function declareSurfaceContributions(): void {
     key: "agents",
     kind: "view",
     render: (data) => createElement(AgentsStatus, { entries: data?.ledger }) as ReactNode,
+  });
+
+  // The right rail's tabs (webui.md §The right rail): content, files, terminal, subagents.
+  // Only subagents has a reading the protocol carries today — a child's liveness is in the
+  // record's own ledger — so it is the one tab filled in; the others are absent rather than
+  // drawn empty, and a rail with no contributions says so in the shell.
+  declareContribution<{ ledger?: unknown }>({
+    slot: "sidebar.right.tab",
+    key: "subagents",
+    kind: "view",
+    title: "Subagents",
+    render: (data) => createElement(SubagentsPanel, { entries: data?.ledger }) as ReactNode,
   });
 
   // The session's view ring (slots.md §conversation.view): the conversation is one view, a

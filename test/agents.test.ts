@@ -8,7 +8,9 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { agentStateOf } from "../src/agents.ts";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { agentStateOf, SubagentsPanel } from "../src/agents.ts";
 
 const live = (id: string, extra: Record<string, unknown> = {}) => ({
   kind: "plugin:subagents/live",
@@ -81,4 +83,35 @@ test("no ledger, and a ledger with nothing to say, both answer an empty state", 
     const state = agentStateOf(ledger as never);
     assert.deepEqual(state, { live: [], reclaimed: 0, goal: null });
   }
+});
+
+
+test("the subagents panel lists a live child with its provider and task", () => {
+  const html = renderToStaticMarkup(
+    createElement(SubagentsPanel, {
+      entries: [live("a", { provider: "executor", task: "read the tree" }), reclaimed("b")],
+    }),
+  );
+  assert.match(html, /data-subagent="a"/);
+  assert.match(html, /data-state="live"/);
+  assert.match(html, /read the tree/);
+  assert.match(html, /executor/);
+  assert.match(html, /data-reclaimed="1"/);
+});
+
+test("a session that started no subagent says so, and draws no number", () => {
+  // webui.md: a tab with nothing behind it says so rather than showing a number nobody
+  // answered. The empty state is a sentence, not "0 subagents".
+  const html = renderToStaticMarkup(createElement(SubagentsPanel, { entries: [] }));
+  assert.match(html, /data-empty="subagents"/);
+  assert.match(html, /started no subagent/);
+  assert.doesNotMatch(html, /data-subagent=/);
+});
+
+test("a reclaimed child is not listed as live in the panel", () => {
+  const html = renderToStaticMarkup(
+    createElement(SubagentsPanel, { entries: [live("a"), live("b"), reclaimed("a")] }),
+  );
+  assert.match(html, /data-subagent="b"/);
+  assert.doesNotMatch(html, /data-subagent="a"/);
 });
