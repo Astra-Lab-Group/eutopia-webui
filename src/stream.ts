@@ -14,21 +14,65 @@ export interface RequestMessage {
 
 export type StreamEvent =
   | { type: "update"; session: string; update: { seq: number; kind: string; [k: string]: unknown } }
-  | { type: "request"; session: string; request: RequestMessage };
+  | { type: "settled"; session: string; id: string }
+  | { type: "request"; session: string; request: RequestMessage }
+  | { type: "ready"; session: string };
 
 export type StreamListener = (event: StreamEvent) => void;
 
-/**
- * Subscribe to one session's stream. The server's /events route takes the session in the
- * query string; a browser's EventSource reconnects on its own, and the server re-attaches.
- */
+// One EventSource for the document, including list and settings calls before
+// a session is selected. The routing handle never goes in the URL.
+let channel: EventSource | undefined;
+function waitingForTab() {
+  let resolve!: (value: string) => void;
+  const promise = new Promise<string>(done => { resolve = done; });
+  return { resolve, promise };
+}
+let ready = waitingForTab();
+let connected = false;
+const lost = new Set<() => void>();
+export function onConnectionLost(listener: () => void) {
+  lost.add(listener);
+  connection();
+  return () => { lost.delete(listener); };
+}
+function connection(): EventSource {
+  if (!channel) {
+    channel = new EventSource('/events');
+    channel.addEventListener('tab/ready', ev => {
+      ready.resolve(JSON.parse((ev as MessageEvent).data));
+      connected = true;
+    });
+    channel.onerror = () => {
+      if (!connected) return;
+      connected = false;
+      ready = waitingForTab();
+      lost.forEach(listener => listener());
+    };
+  }
+  return channel;
+}
+export async function tabHeaders() {
+  connection();
+  return { 'X-Eutopia-Tab': await ready.promise };
+}
+
 export function subscribe(session: string, onEvent: StreamListener): () => void {
-  const source = new EventSource(`/events?session=${encodeURIComponent(session)}`);
+  const source = connection();
   const handle = (ev: MessageEvent<string>) => {
     try {
-      const data = record(JSON.parse(ev.data));
       const method = (ev.type || "message") as string;
-      if (method === "session/request" || (("id" in data) && ("kind" in data))) {
+      if (method === "tab/ready") {
+        onEvent({ type: "ready", session });
+        return;
+      }
+      const data = record(JSON.parse(ev.data));
+      if (data.session && data.session !== session) return;
+      if (method === "session/request-settled") {
+        onEvent({ type: "settled", session, id: String(data.requestId) });
+        return;
+      }
+      if (method === "session/request") {
         onEvent({
           type: "request",
           session,
@@ -44,8 +88,9 @@ export function subscribe(session: string, onEvent: StreamListener): () => void 
     }
   };
   // The server names the event kind in `event:`; listen for the names the protocol defines.
-  for (const name of ["message", "session/update", "session/request"]) {
+  const types = ["message", "session/update", "session/request", "session/request-settled", "tab/ready"];
+  for (const name of types) {
     source.addEventListener(name, handle as EventListener);
   }
-  return () => source.close();
+  return () => types.forEach(name => source.removeEventListener(name, handle as EventListener));
 }

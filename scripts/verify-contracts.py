@@ -111,6 +111,18 @@ def test_the_interface_infers_nothing() -> None:
           "infers no state" in text or "guesses is an interface that lies" in text)
 
 
+def test_no_figure_without_a_source() -> None:
+    """A percentage with no source is a claim about the deployment nobody made."""
+    text = " ".join(read(DOCS / "webui.md").lower().split())
+    zh = " ".join(read(DOCS / "webui.zh.md").split())
+    check("the interface is stated to draw no figure the deployment did not answer",
+          "a figure the deployment did not answer is not drawn" in text)
+    check("the context reading is stated to be the pressure answer, not a local guess",
+          "session-pressure" in text and "context pressure" in text)
+    check("the bilingual pair states the same rule",
+          "部署没有回答的数字不画" in zh and "session-pressure" in zh)
+
+
 def test_no_back_door() -> None:
     """A missing capability is a protocol gap, never a back door."""
     text = " ".join(read(DOCS / "webui.md").lower().split())

@@ -1,8 +1,14 @@
 ;; Everything a contributor needs, and everything CI needs. No network at build time.
 ;;
-;;   guix shell -D -f guix.scm -- make check
+;;   guix shell -L ../astra-guix -D -f guix.scm -- make check
 
-(use-modules (gnu packages guile)
+(use-modules (gnu packages base)
+             (gnu packages bash)
+             (gnu packages guile)
+             (gnu packages guile-xyz)
+             (gnu packages virtualization)
+             (gnu packages node)
+             (astra packages pnpm)
              (gnu packages python)
              (gnu packages python-xyz)
              (guix build-system trivial)
@@ -16,7 +22,13 @@
   (build-system trivial-build-system)
   (arguments
    (list #:builder #~(mkdir-p (string-append #$output "/share"))))
-  (inputs (list guile-3.0
+  (inputs (list gnu-make
+                bash-minimal
+                bubblewrap
+                node
+                pnpm-12.16
+                guile-3.0
+                guile-json-4
                 python
                 python-mkdocs
                 python-mkdocs-material

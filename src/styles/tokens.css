@@ -112,3 +112,359 @@ pre,
   font-family: var(--font-mono);
   font-size: var(--font-size-mono);
 }
+
+.u-topbar { position: relative; z-index: 30; display: flex; align-items: center; gap: var(--space-sm);
+  min-height: 3.5rem; padding: var(--space-sm) var(--space-md); background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border); }
+.u-topbar-title { font-size: var(--font-size-h3); font-weight: 600; }
+.u-topbar button { min-height: 2.5rem; }
+/* The tab strip takes the centre's own width: the two toggles and the auxiliary controls are
+   the edges. */
+.u-tabstrip { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--space-sm);
+  overflow: hidden; }
+.u-tab { display: inline-flex; align-items: center; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--color-border); background: var(--color-background); font-size: var(--font-size-small);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.u-tab button { min-height: 0; padding: 0 var(--space-xs); border: 0; background: transparent; cursor: pointer;
+  color: var(--color-text-muted); }
+.u-topbar-aux { flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-sm); }
+.u-version { font-size: var(--font-size-small); color: var(--color-text-muted); }
+
+/* The brand: the name the surface is, between the rail toggle and the tab strip. A word,
+   not a control — a reader who does not know where they are needs it said. Sized to sit on
+   the tab strip's line without competing with it. */
+.u-brand {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 0 var(--space-sm);
+  color: var(--color-text);
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* An attachment as a chip: the file's own facts, and one glyph to drop it. */
+.u-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding-left: var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-size: var(--font-size-small);
+  color: var(--color-text-muted);
+}
+
+/* The surface above the conversation: opaque fill plus hairline, per the overlay rule. */
+.u-sidebar { padding: var(--space-md); background: var(--color-surface); border-right: 1px solid var(--color-border); }
+.u-workspace { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.u-sidebar-scrim { position: fixed; inset: 0; z-index: 40; padding: 0; border: 0;
+  background: rgba(17, 17, 17, 0.35); cursor: pointer; }
+.u-sidebar { position: fixed; inset: 0 auto 0 0; z-index: 50; width: min(20rem, 87.5vw); overflow: auto; }
+
+/* A control grows to its own content height, never to the panel it sits in: a sidebar is
+   a column of rows. Width still follows its track, so a row fills the rail. */
+.u-sidebar button, .u-sidebar /* webui.md §Settings: the settings surface is navigated, not scrolled. On a wide viewport
+   the navigation is a column beside the section; on a narrow one it becomes a horizontal
+   strip above the content rather than a column beside it, and it scrolls rather than wraps —
+   a fold of buttons would push the form below the fold. */
+.u-settings-body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-lg);
+}
+
+.u-settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  flex: 0 0 auto;
+}
+
+@media (max-width: 767px) {
+  .u-settings-body {
+    flex-direction: column;
+    gap: var(--space-md);
+  }
+
+  .u-settings-nav {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+}
+
+.u-btn-primary, .u-sidebar .u-btn-secondary,
+.u-sidebar .u-btn-danger, .u-sidebar .u-nav-item, .u-sidebar .u-session-row {
+  flex: 0 0 auto; align-self: stretch; width: 100%; }
+
+.u-rail-top { display: flex; flex-direction: column; }
+.u-rail-bottom { display: flex; flex-direction: column; gap: var(--space-xs); margin-top: auto; }
+.u-connection { display: flex; flex-direction: column; gap: 2px; padding: var(--space-sm) 0;
+  font-size: var(--font-size-small); color: var(--color-text-muted); }
+.u-group-title { padding: var(--space-sm) var(--space-md); font-size: var(--font-size-small);
+  color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+/* A session's state dot: the one colour that asks the reader to act is the pending request. */
+.u-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: var(--space-sm);
+  background: var(--color-border); vertical-align: middle; }
+.u-dot[data-dot="working"] { background: var(--color-accent); }
+.u-dot[data-dot="needs-input"] { background: var(--color-warning); }
+.u-dot[data-dot="idle"] { background: var(--color-text-muted); }
+.u-dot[data-dot="archived"] { background: transparent; border: 1px solid var(--color-border); }
+.u-dot[data-dot="blank"] { background: transparent; border: 1px solid var(--color-border); }
+
+/* The view ring: a session's views, only while two or more are available. */
+.u-viewbar { display: flex; gap: var(--space-xs); padding: var(--space-xs) var(--space-md);
+  border-bottom: 1px solid var(--color-border); }
+.u-viewbar button { flex: 0 0 auto; width: auto; }
+
+/* A view contribution is drawn inside the keyed slot's own wrapper (slotview.ts), so the
+   wrapper — not the view — is the flex child of the workspace. It has to stretch and lay out
+   as a column, or the view inside it cannot fill the space: a conversation that flexes inside
+   a block wrapper is as tall as its content, which is 48px for an empty session and leaves the
+   rest of the window blank. Any view gets this, contributed or shipped by the interface.
+
+   `[data-key]` is what tells the wrapper apart from the view bar: the bar is a contribution
+   site too and carries the same `data-slot`, so a selector without the key would stretch the
+   bar instead of the view — 357px of tabs over a squeezed conversation. */
+.u-workspace > [data-slot="conversation.view"][data-key] {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+}
+
+/* The dock above the composer and the status bar below it: a slot list each. Empty draws nothing. */
+.u-dock { display: flex; flex-direction: column; gap: var(--space-xs); }
+.u-dock:empty, .u-statusbar:empty { display: none; }
+.u-statusbar { display: flex; flex-wrap: wrap; gap: var(--space-md); padding: var(--space-xs) var(--space-md);
+  border-top: 1px solid var(--color-border); font-size: var(--font-size-small); color: var(--color-text-muted); }
+/* The composer is three regions on one line: attachments on the left, the entry filling the
+   middle, and the ways to end an input on the right (PLAN.md §0.6.0: "the composer itself
+   carries attachments on the left and reasoning effort, model choice, the interrupt/steer/queue
+   choice, and send/interrupt on the right"). Without the grouping every control was a sibling
+   on the same wrapped row, so a long draft pushed the send button onto a line of its own and
+   the left controls drifted with the text. */
+.u-composer { display: flex; align-items: flex-end; gap: var(--space-sm);
+  border-top: 1px solid var(--color-border); padding: var(--space-md); }
+
+/* The left and the right are the support; the entry is the middle and takes the width. */
+.u-composer-left { display: flex; align-items: center; gap: var(--space-xs); flex: 0 0 auto;
+  min-width: 0; overflow: hidden; }
+.u-composer-right { display: flex; align-items: center; gap: var(--space-xs); flex: 0 0 auto; }
+.u-composer-entry { flex: 1 1 auto; min-width: 6rem; }
+
+/* The input modes as one group, drawn between the model and Send (webui.md §The composer's
+   button groups). It exists only while a turn runs, and exactly one mode is in force: the
+   selected one is filled so a reader can tell what the next Send will carry. */
+.u-composer-modes { display: flex; align-items: center; flex: 0 0 auto;
+  border: 1px solid var(--color-border); border-radius: var(--radius-sm); overflow: hidden; }
+.u-composer-modes .u-btn-icon { border: 0; border-left: 1px solid var(--color-border);
+  border-radius: 0; }
+.u-composer-modes .u-btn-icon:first-child { border-left: 0; }
+.u-composer-modes .u-btn-icon.is-selected { background: var(--color-text); color: var(--color-background); }
+.u-composer-modes .u-btn-icon.is-selected:hover { background: var(--color-text); color: var(--color-background); }
+
+/* The right rail: an edge-anchored panel that yields space before the centre does. */
+.u-rightrail { min-width: 0; overflow: auto; background: var(--color-surface);
+  border-left: 1px solid var(--color-border); display: flex; flex-direction: column; }
+
+/* The rail's tab strip: a key of `sidebar.right.tab` is a tab, drawn from what is registered
+   rather than from a list the shell keeps (webui.md §The right rail). */
+.u-righttabs { display: flex; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm);
+  border-bottom: 1px solid var(--color-border); flex: 0 0 auto; }
+.u-righttab { flex: 0 0 auto; width: auto; padding: var(--space-xs) var(--space-sm);
+  border: 1px solid transparent; border-radius: 4px; background: none; color: var(--color-text-muted);
+  font-size: var(--font-size-small); cursor: pointer; }
+.u-righttab:hover { background: var(--color-border); color: var(--color-text); }
+.u-righttab-active { color: var(--color-text); border-color: var(--color-border);
+  background: var(--color-border); }
+
+/* The rail's panel: the content of the chosen tab. */
+.u-rightpanel { padding: var(--space-sm) var(--space-md); font-size: var(--font-size-small);
+  display: flex; flex-direction: column; gap: var(--space-xs); }
+.u-rightpanel-title { margin: 0; font-size: var(--font-size-small); color: var(--color-text-muted);
+  font-weight: 600; }
+.u-rightpanel-empty { margin: 0; color: var(--color-text-muted); }
+.u-rightpanel-list { list-style: none; padding: 0; margin: 0; display: flex;
+  flex-direction: column; gap: var(--space-xs); }
+.u-rightpanel-list li { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: baseline; }
+.u-subagent-id { font-family: monospace; }
+.u-subagent-provider { color: var(--color-text-muted); }
+.u-subagent-task { flex: 1 1 100%; color: var(--color-text-muted); }
+.u-rightpanel-note { margin: 0; color: var(--color-text-muted); }
+
+/* The pending requests: anchored above the composer, never scrolled away. */
+.u-pending { display: flex; flex-direction: column; gap: var(--space-xs); padding: var(--space-sm) var(--space-md);
+  border-top: 1px solid var(--color-border); }
+
+/* The todo list in the dock: the newest snapshot, whole. A status is shown as written; an
+   item that named none has no status chip at all. */
+.u-todo { padding: var(--space-sm) var(--space-md); border-top: 1px solid var(--color-border);
+  font-size: var(--font-size-small); }
+.u-todo-status { display: inline-block; min-width: 5rem; margin-right: var(--space-sm);
+  color: var(--color-text-muted); }
+
+/* A message's action row is revealed on hover or focus and holds its place either way, so a
+   streamed answer does not make the conversation jump when a turn ends. */
+.u-message-actions { display: flex; gap: var(--space-sm); margin-top: var(--space-sm);
+  opacity: 0; pointer-events: none; }
+[data-kind="message"]:hover .u-message-actions, [data-kind="message"]:focus-within .u-message-actions {
+  opacity: 1; pointer-events: auto; }
+
+@media (min-width: 768px) {
+  .u-shell { display: grid; grid-template-columns: 16rem minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+    height: 100vh; }
+  /* A collapsed rail keeps a narrow icon column rather than disappearing (webui.md §The
+     left rail). It is still the rail and not a second navigation: the same buttons, with
+     their words hidden and their glyphs kept. Everything that carries words rather than a
+     glyph — the session list, the project field, the connection facts — gives up its width,
+     and is back when the rail opens. */
+  .u-shell[data-navigation-open="false"] { grid-template-columns: 3rem minmax(0, 1fr); }
+  .u-shell[data-navigation-open="false"] .u-sidebar {
+    display: flex; flex-direction: column; align-items: center;
+    width: auto; padding: var(--space-sm) var(--space-xs); gap: var(--space-xs);
+    overflow: hidden;
+  }
+  .u-shell[data-navigation-open="false"] .u-nav-label,
+  .u-shell[data-navigation-open="false"] .u-session-list,
+  .u-shell[data-navigation-open="false"] [data-slot="sidebar.projects"],
+  .u-shell[data-navigation-open="false"] .u-connection { display: none; }
+  .u-shell[data-navigation-open="false"] .u-nav-item {
+    justify-content: center; width: 2rem; padding: var(--space-xs); margin: 0;
+  }
+  .u-shell[data-right-open="true"] { grid-template-columns: 16rem minmax(0, 1fr) minmax(16rem, 24rem); }
+  .u-shell[data-right-open="true"][data-navigation-open="false"] { grid-template-columns: 0 minmax(0, 1fr) minmax(16rem, 24rem); }
+  .u-topbar { grid-column: 1 / -1; }
+  .u-sidebar { position: static; z-index: auto; width: auto; overflow: hidden; }
+  .u-sidebar-scrim { display: none; }
+  /* The desktop sidebar is a permanent navigation rail: a vertical column of rows. */
+  .u-sidebar { display: flex; flex-direction: column; }
+}
+
+@media (max-width: 767px) {
+  .u-shell { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 100dvh; }
+  .u-shell-compact[data-navigation-open="true"] { overflow: hidden; }
+  .u-sidebar[data-open="false"] { display: none; }
+  .u-rightrail { position: fixed; inset: 0 0 0 auto; z-index: 50; width: min(20rem, 87.5vw); }
+  /* Long identifiers, commands and model names must wrap or scroll inside their own
+     component rather than pushing the composer off-screen. */
+  .u-workspace input, .u-workspace select, .u-workspace button { max-width: 100%; }
+  .u-composer-input, .u-tool-call, .u-code-block { min-width: 0; overflow-wrap: anywhere; }
+}
+
+.u-btn-primary,
+.u-btn-secondary,
+.u-btn-danger {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  cursor: pointer;
+}
+.u-btn-primary { background: var(--color-text); color: var(--color-background); border-color: var(--color-text); }
+
+/* An icon button: square, borderless, sized by its glyph — the form most interactions take
+   (webui.md §The window). It is explicitly not stretched by the rail's full-width rules: a
+   glyph that fills a row is a bar, not a button. The tooltip and the accessible name come
+   from the element's own title/aria-label (IconButton). */
+.u-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  min-height: 0;
+  padding: 0;
+  flex: 0 0 auto;
+  align-self: auto;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.u-btn-icon:hover { background: var(--color-surface); color: var(--color-text); border-color: var(--color-border); }
+.u-btn-icon:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.u-btn-icon-primary { background: var(--color-text); color: var(--color-background); border-color: var(--color-text); }
+.u-btn-icon-primary:hover { background: var(--color-text-muted); border-color: var(--color-text-muted); color: var(--color-background); }
+.u-btn-icon svg { width: 1.125rem; height: 1.125rem; stroke-width: 1.75; }
+
+/* A text button that also carries a glyph: the icon says which action, the word says what it
+   is called. Used where the action is creation or navigation — a reader should not have to
+   recognise a plus. */
+.u-btn-with-icon { display: inline-flex; align-items: center; gap: var(--space-sm); }
+.u-btn-with-icon svg { width: 1rem; height: 1rem; stroke-width: 2; }
+
+/* The rail's full-width rule reaches every button in it; an icon button opts out. */
+.u-sidebar .u-btn-icon { width: 2rem; }
+.u-btn-primary:hover { background: var(--color-text-muted); border-color: var(--color-text-muted); }
+.u-btn-secondary { background: var(--color-background); color: var(--color-text); }
+.u-btn-danger { background: var(--color-error); color: var(--color-background); border-color: var(--color-error); }
+
+.u-nav-item { display: block; width: 100%; text-align: left; padding: var(--space-sm) var(--space-md);
+  color: var(--color-text-muted); background: transparent; border: 0; cursor: pointer;
+  font-family: var(--font-body); font-size: var(--font-size-body); }
+.u-nav-item-active { color: var(--color-text); }
+
+.u-session-row { padding: var(--space-sm) var(--space-md); color: var(--color-text);
+  background: var(--color-background); display: block; width: 100%; text-align: left;
+  min-height: 2.5rem; border: 0; cursor: pointer; font-family: var(--font-body);
+  font-size: var(--font-size-body); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.u-session-row-active { background: var(--color-surface); }
+/* The list owns the middle of the rail: it scrolls, the controls around it do not. */
+.u-session-list { list-style: none; padding: 0; margin: var(--space-md) 0 0;
+  overflow: auto; flex: 1 1 auto; min-height: 0; }
+.u-session-list > li { margin: 0; }
+
+.u-code-block { background: var(--color-code-background); color: var(--color-text);
+  font-family: var(--font-mono); font-size: var(--font-size-mono); padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--color-border); margin: var(--space-sm) 0; overflow: auto; }
+.u-tool-call { background: var(--color-code-background); color: var(--color-text);
+  font-family: var(--font-mono); font-size: var(--font-size-mono); padding: var(--space-sm) var(--space-md);
+  margin: var(--space-sm) 0; overflow: auto; }
+.u-admonition { background: var(--color-surface); color: var(--color-text);
+  padding: var(--space-md) var(--space-lg); }
+.u-approval-card { background: var(--color-surface); color: var(--color-text);
+  padding: var(--space-md) var(--space-lg); margin: var(--space-md) 0; }
+.u-approval-accept { background: var(--color-success); color: var(--color-background);
+  padding: var(--space-sm) var(--space-md); border: 0; border-radius: var(--radius-sm); cursor: pointer; }
+.u-approval-refuse { background: var(--color-background); color: var(--color-error);
+  padding: var(--space-sm) var(--space-md); border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm); cursor: pointer; }
+.u-status-success { color: var(--color-success); font-size: var(--font-size-small); }
+.u-status-warning { color: var(--color-warning); font-size: var(--font-size-small); }
+.u-status-error { color: var(--color-error); font-size: var(--font-size-small); }
+
+.u-table { color: var(--color-text); font-family: var(--font-body); font-size: var(--font-size-body); }
+.u-table th, .u-table td { border-bottom: 1px solid var(--color-border); padding: var(--space-sm) var(--space-md); text-align: left; }
+.u-link { color: var(--color-text); text-decoration: none; }
+.u-link:hover { text-decoration: underline; }
+
+.u-message-user { background: var(--color-surface); color: var(--color-text);
+  font-family: var(--font-body); font-size: var(--font-size-body); padding: var(--space-sm) var(--space-md); }
+.u-message-assistant { background: var(--color-background); color: var(--color-text);
+  font-family: var(--font-body); font-size: var(--font-size-body); padding: var(--space-sm) 0; }
+/* A text field outside the composer — a rail's inline form, a settings row. It looks like
+   the composer's input and is not it: a selector for one must not reach the other, and the
+   rail's field is in the document the whole time the conversation is. */
+.u-field-input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+/* A checkbox is its own control: it is not sized by the field rules and does not stretch. */
+.u-field-check { width: 1rem; height: 1rem; flex: 0 0 auto; align-self: center; accent-color: var(--color-accent); cursor: pointer; }
+/* A select is a field too, and a list of values the reader picks from rather than types. */
+select.u-field-input { cursor: pointer; }
+/* The model in force: a compact field in the composer's right region, not a form row. */
+.u-composer-model { display: flex; align-items: center; }
+.u-composer-model-select { padding: var(--space-xs) var(--space-sm);
+  font-size: var(--font-size-small); max-width: 14rem; }
+.u-field-input { background: var(--color-background); color: var(--color-text);
+  font-family: var(--font-body); font-size: var(--font-size-body); padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+
+.u-composer-input { background: var(--color-background); color: var(--color-text);
+  font-family: var(--font-body); font-size: var(--font-size-body); padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
