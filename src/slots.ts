@@ -65,9 +65,21 @@ export function contributionsOf(slot: string): Contribution[] {
 export function declareSurface(): void {
   declareSlot("main", "keyed", "root", "page");
   declareSlot("sidebar.panellist", "list", "root", "action");
+  declareSlot("sidebar.session", "list", "root", "view");
   declareSlot("conversation.message", "list", "session", "view");
   declareSlot("conversation.toolcall", "list", "session", "view");
+  declareSlot("tool.call.toolview", "keyed", "session", "view");
   declareSlot("conversation.input", "single", "session", "form");
+  declareSlot("conversation.input.activity", "single", "session", "view");
   declareSlot("conversation.request", "list", "session", "view");
+  declareSlot("models.selector", "single", "root", "form");
   declareSlot("settings.section", "list", "root", "form");
+  // The window around the conversation (slots.md §The window around the conversation).
+  declareSlot("topbar.aux", "list", "root", "action");
+  declareSlot("sidebar.rail.top", "list", "root", "action");
+  declareSlot("sidebar.rail.bottom", "list", "root", "action");
+  declareSlot("sidebar.right.tab", "keyed", "session-maybe", "view");
+  declareSlot("conversation.view", "list", "session", "view");
+  declareSlot("conversation.dock", "list", "session", "view");
+  declareSlot("conversation.status", "list", "session", "view");
 }

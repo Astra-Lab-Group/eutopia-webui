@@ -5,6 +5,7 @@
   "description": "The Eutopia web interface: what the user sees and what the user does.",
   "license": "AGPL-3.0-or-later",
   "type": "module",
+  "packageManager": "pnpm@12.16.1",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -12,6 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@tabler/icons-react": "^3.62.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

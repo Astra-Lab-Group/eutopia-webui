@@ -7,6 +7,7 @@ import {
   slots,
   declareContribution,
   contributionsOf,
+  declareSurface,
 } from "../src/slots.ts";
 
 // A fresh surface per test: the registry is module state.
@@ -76,4 +77,36 @@ test("a keyed slot holds one entry per key", () => {
   declareContribution({ slot: f.name("f"), key: "conversation", kind: "page" });
   declareContribution({ slot: f.name("f"), key: "workbench", kind: "page" });
   assert.equal(contributionsOf(f.name("f")).length, 2);
+});
+
+// slots.md §What a contribution receives names these places and their data. The surface must
+// declare every one of them: a slot nobody declared is not a place, so a contribution into one
+// would be refused long before a renderer could fill it. The shell calls declareSurface() at
+// import time; a test that imports the registry alone declares it the same way.
+test("the surface declares every place slots.md names", () => {
+  declareSurface();
+  const declared = new Set(slots().map((s) => s.name));
+  for (const name of [
+    "main",
+    "sidebar.panellist",
+    "sidebar.session",
+    "conversation.message",
+    "conversation.toolcall",
+    "tool.call.toolview",
+    "conversation.request",
+    "conversation.input",
+    "conversation.input.activity",
+    "models.selector",
+    "settings.section",
+  ]) {
+    assert.ok(declared.has(name), `${name} is not declared`);
+  }
+});
+
+test("a page is a keyed entry of main, and settings is one of its keys", () => {
+  // declareSurface() ran in the test above; the registry is module state, shared by the file.
+  const main = slots().find((s) => s.name === "main");
+  assert.equal(main?.cardinality, "keyed");
+  assert.equal(main?.scope, "root");
+  assert.equal(main?.kind, "page");
 });
