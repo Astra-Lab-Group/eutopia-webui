@@ -70,8 +70,8 @@
 
 (call-with-output-file document
   (lambda (port)
-    (write `(eutopia
-             (instance (name "browser-test") (role executor))
+    (write `(ipsitas
+             (name "browser-test") (role executor)
              (profile web)
              (patch
               (component (id llm)
