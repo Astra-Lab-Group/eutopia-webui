@@ -156,7 +156,7 @@ async function tab(cdp, url) {
   await click('[data-action="new-session"]');
   const sid = await wait(`document.querySelector('.u-session-row-active')?.dataset.session`);
   const submit = async text => {
-    await evaluate(`document.querySelector('input.u-composer-input').focus()`);
+    await evaluate(`document.querySelector('.u-composer-input').focus()`);
     await send('Input.insertText', { text });
     await click('form button[type="submit"]');
   };
@@ -338,7 +338,7 @@ async function networkRecovery(cdp, url, page) {
   await page.wait(`!!document.querySelector('${session}')`);
   await page.click(session);
   await page.wait(`!!document.querySelector('${session}.u-session-row-active') &&
-    !!document.querySelector('input.u-composer-input:enabled')`);
+    !!document.querySelector('.u-composer-input:enabled')`);
   await page.screenshot('reattached');
   await page.submit('write and read');
   await page.wait(`document.querySelector('${approval}')?.innerText.includes('echo browser-marker')`);
@@ -457,6 +457,10 @@ async function usageTotals(cdp, url, page) {
 // deployment did not report. The surface reads the same wire the assertion is about, so what
 // is checked here is the rule the contract states: nothing waiting is not drawn.
 async function queueStatus(cdp, url, page) {
+  // The totals are an answer to `session-usage`, which is fetched after the session is
+  // attached: wait for the bar rather than reading it before the answer lands. The queue
+  // line is then read beside it.
+  await page.wait(`!!document.querySelector('[data-slot="conversation.status.usage"]')`);
   const drawn = await page.evaluate(`!!document.querySelector('[data-slot="conversation.status.queue"]')`);
   assert.equal(drawn, false, 'an empty queue must not be drawn');
   // The status bar itself is there — the reading and the totals are — and the queue line is
@@ -778,6 +782,66 @@ async function approvalPreset(cdp, url, page) {
   console.log('PASS approval-preset');
 }
 
+
+// ui-ux-tester: the surface under the conditions a happy path never visits — a narrow
+// viewport, 200% zoom, an empty or oversized entry, and an entry of only whitespace.
+async function responsiveAndValidation(cdp, url, page) {
+  // A narrow viewport is the phone-shaped case: the rail is closed so it does not cover the
+  // conversation, and the composer still fits.
+  await page.send('Emulation.setDeviceMetricsOverride', {
+    width: 390, height: 844, deviceScaleFactor: 1, mobile: true,
+  });
+  await page.wait(`document.querySelector('.u-shell')?.dataset.viewport === 'compact'`);
+  assert.equal(await page.evaluate(`(() => {
+    const rail = document.querySelector('.u-sidebar');
+    return rail ? getComputedStyle(rail).position : '';
+  })()`), 'fixed', 'the narrow rail is an overlay, not a column');
+  assert.equal(await page.evaluate(`document.querySelector('.u-sidebar').dataset.open`), 'false',
+               'the narrow rail opens closed so it does not cover the conversation');
+  const overflow = await page.evaluate(`({ doc: document.documentElement.scrollWidth, win: innerWidth })`);
+  assert.ok(overflow.doc <= overflow.win, `no horizontal scroll at 390px: ${JSON.stringify(overflow)}`);
+  assert.ok(await page.evaluate(`!!document.querySelector('.u-composer-input')`),
+            'the composer is present on a narrow viewport');
+  await page.screenshot('narrow');
+
+  // 200% zoom is the same layout question asked by a reader who zoomed in: nothing is
+  // clipped and the page does not scroll sideways.
+  await page.send('Emulation.setDeviceMetricsOverride', {
+    width: 640, height: 450, deviceScaleFactor: 2, mobile: false,
+  });
+  await page.wait(`document.querySelector('.u-shell')?.dataset.viewport === 'compact'`);
+  const zoomOverflow = await page.evaluate(`({ doc: document.documentElement.scrollWidth, win: innerWidth })`);
+  assert.ok(zoomOverflow.doc <= zoomOverflow.win, `no horizontal scroll at 200% zoom: ${JSON.stringify(zoomOverflow)}`);
+  await page.send('Emulation.clearDeviceMetricsOverride');
+  await page.wait(`document.querySelector('.u-shell')?.dataset.viewport === 'regular'`);
+
+  // An empty entry sends nothing: the submit control is disabled and no message appears.
+  await page.evaluate(`document.querySelector('.u-composer-input').focus()`);
+  await page.send('Input.insertText', { text: '   ' });
+  assert.equal(await page.evaluate(`document.querySelector('form button[type="submit"]').disabled`),
+               true, 'whitespace-only input cannot be sent');
+  await page.evaluate(`(() => { const n = document.querySelector('.u-composer-input'); n.value = ''; n.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+
+  // An oversized entry is kept whole: the surface does not silently truncate what the reader
+  // typed, and the composer stays usable.
+  const long = 'x'.repeat(2000);
+  await page.evaluate(`document.querySelector('.u-composer-input').focus()`);
+  await page.send('Input.insertText', { text: long });
+  assert.equal(await page.evaluate(`document.querySelector('.u-composer-input').value.length`), 2000,
+               'a 2000-character entry is not truncated');
+  await page.evaluate(`(() => { const n = document.querySelector('.u-composer-input'); n.value = ''; n.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+
+  // A session opened from a management page leaves the page: the conversation comes forward.
+  await page.click('[data-action="open-page"][data-page="mcp"]');
+  await page.wait(`!!document.querySelector('div[data-page="mcp"]')`);
+  await page.click('.u-session-row');
+  await page.wait(`!!document.querySelector('.u-composer-input')`);
+  assert.equal(await page.evaluate(`!!document.querySelector('div[data-page="mcp"]')`), false,
+               'choosing a session leaves the management page');
+
+  console.log('PASS responsive-and-validation');
+}
+
 // webui.md §The left rail: a collapsed rail keeps a narrow icon column rather than
 // disappearing. The rail is still the rail — the same buttons with their words hidden — so
 // navigation stays reachable by glyph instead of becoming a hole in the surface.
@@ -811,6 +875,177 @@ async function railCollapse(cdp, url, page) {
     return !!label && getComputedStyle(label).display !== 'none';
   })()`), true, 'the words come back when the rail opens');
   console.log('PASS rail-collapse');
+}
+
+
+// webui.md §The interface speaks the reader's language, and §A tab is a control: a reader
+// who went to settings or to a management page reaches the conversation again by clicking
+// the tab they left it in. A message is prose in the reader's own script: Chinese text
+// arrives in the transcript as Chinese, not as a run of `?`.
+async function languageAndNavigation(cdp, url, page) {
+  // The tab's own session is open and active (tab() opened it at login); the composer is
+  // ready once it is enabled.
+  await page.wait(`!!document.querySelector('.u-session-row-active')`);
+  await page.wait(`(() => { const n = document.querySelector('.u-composer-input'); return n && !n.disabled; })()`);
+
+  // A message in the reader's own script round-trips through the harness unchanged.
+  await page.evaluate(`document.querySelector('.u-composer-input').focus()`);
+  await page.send('Input.insertText', { text: '中文测试 café 😀' });
+  await page.click('form button[type="submit"]');
+  await new Promise(r => setTimeout(r, 1200));
+  await page.wait(`[...document.querySelectorAll('[data-kind="message"]')]
+    .some(n => n.innerText.includes('中文测试'))`);
+  assert.ok(await page.evaluate(`[...document.querySelectorAll('[data-kind="message"]')]
+    .some(n => n.innerText.includes('中文测试'))`), 'the message carries its own script back');
+  assert.ok(!(await page.evaluate(`[...document.querySelectorAll('[data-kind="message"]')]
+    .some(n => n.innerText.includes('???'))`)), 'and is not a run of question marks');
+
+  // Settings is a page a reader leaves by the tab they came from.
+  await page.click('[data-action="settings"]');
+  await page.wait(`!!document.querySelector('[data-page="settings"]')`);
+  await page.click('[data-action="open-conversation"]');
+  await page.wait(`!!document.querySelector('[data-page="settings"]') === false`);
+  assert.ok(await page.evaluate(`!!document.querySelector('[data-kind="message"]')`),
+            'the conversation is back after leaving settings by the tab');
+
+  // Closing the last tab leaves an empty surface with a way to open one, not a blank page.
+  await page.click('[data-action="close-tab"]');
+  await page.wait(`!!document.querySelector('[data-page="empty"]')`);
+  assert.ok(await page.evaluate(`!!document.querySelector('[data-page="empty"] [data-action="new-session-empty"]')`),
+            'the empty surface offers a way to open a session');
+  await page.click('[data-action="new-session-empty"]');
+  await page.wait(`!!document.querySelector('.u-session-row-active')`);
+
+  // The language is the reader's: a choice in settings changes every sentence on screen and
+  // is written down, so a reload keeps it.
+  await page.click('[data-action="settings"]');
+  await page.wait(`!!document.querySelector('[data-action="settings-language"]')`);
+  await page.evaluate(`(() => {
+    const select = document.querySelector('[data-action="settings-language"]');
+    select.value = 'zh-CN';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await page.wait(`document.querySelector('[data-action="settings-language"]').value === 'zh-CN'`);
+  assert.equal(await page.evaluate(`document.documentElement.lang`), 'zh-CN',
+               'the document says which language it is in');
+  assert.equal(await page.evaluate(`document.querySelector('[data-page="settings"] h2').innerText`),
+               '设置', 'the settings page speaks the language the reader picked');
+  await page.screenshot('language-zh');
+  // Back to English, so the rest of the run reads what it expects.
+  await page.evaluate(`(() => {
+    const select = document.querySelector('[data-action="settings-language"]');
+    select.value = 'en';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+
+  // A keyboard reader reaches the page past the frame: the skip link is the first stop,
+  // and it is a real control, not a hidden anchor nobody can find (WCAG 2.4.1).
+  // A fresh page has no focus; Tab from there is the first stop in the document.
+  await page.send('Page.reload');
+  await page.wait(`document.readyState === 'complete'`);
+  await page.wait(`!!document.querySelector('[data-page="empty"]') || !!document.querySelector('.u-session-row-active')`);
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  assert.equal(await page.evaluate(`document.activeElement?.dataset.action`), 'skip-to-main',
+               'the first tab stop is the skip link');
+  const skipHeight = await page.evaluate(`document.activeElement.getBoundingClientRect().height`);
+  assert.ok(skipHeight > 0, 'the skip link is on screen while it is focused');
+  // The reload lands on the empty surface (a session is not restored from storage): open
+  // one again, so the rest of the scenario has a conversation to look at.
+  if (await page.evaluate(`!!document.querySelector('[data-page="empty"]')`)) {
+    await page.click('[data-action="new-session-empty"]');
+    await page.wait(`!!document.querySelector('.u-session-row-active')`);
+    await page.wait(`!!document.querySelector('.u-composer-input')`);
+  }
+
+  // Every visible control has a name a reader can hear: an icon button carries its label,
+  // and the composer is a field with one, not a blank box.
+  const nameless = await page.evaluate(`[...document.querySelectorAll('button, input, select, textarea')]
+    .filter(n => n.offsetParent !== null)
+    .filter(n => !((n.getAttribute('aria-label') || n.getAttribute('title') || n.innerText || '').trim()
+                   || (n.id && document.querySelector('label[for="' + n.id + '"]'))
+                   || n.closest('label')))
+    .map(n => n.outerHTML.slice(0, 120))`);
+  assert.deepEqual(nameless, [], 'no visible control is without a name');
+
+  // A tab stop is a target: 24px tall is the floor (WCAG 2.2 §2.5.8), and the session tab
+  // was shorter than its own label.
+  const tiny = await page.evaluate(`[...document.querySelectorAll('button, [role="tab"], [role="button"]')]
+    .filter(n => n.offsetParent !== null)
+    .map(n => ({ html: n.outerHTML.slice(0, 80), r: n.getBoundingClientRect() }))
+    .filter(({ r }) => r.width < 24 || r.height < 24)
+    .map(({ html, r }) => html + ' ' + Math.round(r.width) + 'x' + Math.round(r.height))`);
+  assert.deepEqual(tiny, [], 'no control is smaller than a target');
+
+  // The right rail names a panel once: the tab is the title, and the panel does not
+  // repeat the word under it.
+  await page.click('[data-action="toggle-right"]');
+  await page.wait(`!!document.querySelector('[data-slot="sidebar.right.tab"][data-key="subagents"]')`);
+  const headings = await page.evaluate(`[...document.querySelectorAll('[data-key="subagents"] h1, [data-key="subagents"] h2, [data-key="subagents"] h3')].length`);
+  assert.equal(headings, 0, 'the rail panel does not repeat the tab as a heading');
+  await page.click('[data-action="toggle-right"]');
+
+  // Settings fields are named by their labels: a label that is not tied to its control is
+  // a word next to a box, not a name for it.
+  await page.click('[data-action="settings"]');
+  await page.wait(`!!document.querySelector('[data-page="settings"]')`);
+  await new Promise(r => setTimeout(r, 600));
+  const unlabelled = await page.evaluate(`[...document.querySelectorAll('[data-page="settings"] input, [data-page="settings"] select, [data-page="settings"] textarea')]
+    .filter(n => !((n.getAttribute('aria-label') || n.getAttribute('title') || '').trim()
+                   || (n.id && document.querySelector('label[for="' + n.id + '"]'))
+                   || n.closest('label')))
+    .map(n => n.outerHTML.slice(0, 100))`);
+  assert.deepEqual(unlabelled, [], 'every settings field is named by its label');
+
+  // A management page that is still reading its answer says so, rather than claiming the
+  // deployment has nothing: the empty sentence is an answer, not a placeholder.
+  await page.click('[data-action="open-page"][data-page="mcp"]');
+  await page.wait(`!!document.querySelector('div[data-page="mcp"]')`);
+  await new Promise(r => setTimeout(r, 800));
+  assert.ok(await page.evaluate(`document.querySelector('div[data-page="mcp"]').innerText.includes('MCP')`),
+            'the MCP page draws its heading');
+
+  // The theme is the reader's choice: a fixed dark theme writes data-theme and changes the
+  // page's background; following the system leaves the attribute off so the media query
+  // decides. It is the interface's own state (webui.md §Interface settings), not the
+  // deployment's, and it survives a reload.
+  await page.click('[data-action="settings"]');
+  await page.wait(`!!document.querySelector('[data-action="settings-theme"]')`);
+  await page.evaluate(`(() => {
+    const select = document.querySelector('[data-action="settings-theme"]');
+    select.value = 'dark';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await page.wait(`document.documentElement.dataset.theme === 'dark'`);
+  const darkBg = await page.evaluate(`getComputedStyle(document.body).backgroundColor`);
+  assert.equal(darkBg, 'rgb(17, 17, 17)', 'a fixed dark theme paints the dark background');
+  await page.evaluate(`(() => {
+    const select = document.querySelector('[data-action="settings-theme"]');
+    select.value = 'system';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await page.wait(`document.documentElement.dataset.theme === undefined`);
+  await page.evaluate(`(() => {
+    const select = document.querySelector('[data-action="settings-theme"]');
+    select.value = 'dark';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await page.wait(`document.documentElement.dataset.theme === 'dark'`);
+
+  // The open session, the page and the view survive a reload: the cookie resumes the
+  // account, and the surface reopens the session it remembers. A session the harness no
+  // longer lists is not reopened — the empty state is the honest answer.
+  await page.click('[data-action="open-conversation"]');
+  await page.wait(`!!document.querySelector('.u-session-row-active')`);
+  await page.send('Page.reload');
+  await page.wait(`document.readyState === 'complete'`);
+  await page.wait(`!!document.querySelector('.u-session-row-active')`);
+  assert.ok(await page.evaluate(`!!document.querySelector('.u-composer-input')`),
+            'the remembered session is open after a reload');
+  assert.equal(await page.evaluate(`document.documentElement.dataset.theme`), 'dark',
+               'the theme choice survives a reload');
+
+  console.log('PASS language-and-navigation');
 }
 
 try {
@@ -909,6 +1144,8 @@ try {
     else if (scenario === 'input-modes') await inputModes(cdp, url, page);
     else if (scenario === 'approval-preset') await approvalPreset(cdp, url, page);
     else if (scenario === 'rail-collapse') await railCollapse(cdp, url, page);
+    else if (scenario === 'language-and-navigation') await languageAndNavigation(cdp, url, page);
+    else if (scenario === 'responsive-and-validation') await responsiveAndValidation(cdp, url, page);
     else {
       assert.ok(['shared-cancel', 'shared-answer', 'slow-attach'].includes(scenario));
       await sharedTurn(cdp, url, page, scenario);
