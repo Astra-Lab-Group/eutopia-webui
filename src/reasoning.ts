@@ -13,6 +13,7 @@
 import { createElement } from "react";
 
 import type { ModelEntry } from "./api.ts";
+import { t } from "./i18n.ts";
 
 /** What the selector is given, and what it hands back. */
 export interface ReasoningEffortSelectProps {
@@ -36,8 +37,8 @@ export function ReasoningEffortSelect({ model, effort, onChoose }: ReasoningEffo
   return createElement(
     "select",
     {
-      "aria-label": "Reasoning effort",
-      title: "Reasoning effort",
+      "aria-label": t("composer.reasoningEffort"),
+      title: t("composer.reasoningEffort"),
       className: "u-field-input u-composer-model-select",
       value: effort,
       onChange: (e: { target: { value: string } }) => onChoose(e.target.value),

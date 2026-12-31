@@ -42,18 +42,21 @@
 /13/13:  # The Web interface › Switching between pages
   en: 003b32c99cacf68f
   zh: adf43f16388f6d59
-/14/14:  # The Web interface › Version and connection facts are on the main surface
+/14/14:  # The Web interface › The interface speaks the reader's language, in the reader's theme
+  en: fa21d67b3de57af0
+  zh: 9f837d3a337dcfb3
+/15/15:  # The Web interface › Version and connection facts are on the main surface
   en: c240a55fc7385fe3
   zh: 6e9773bb0a3195d9
-/15/15:  # The Web interface › The layout around the conversation
+/16/16:  # The Web interface › The layout around the conversation
   en: 823fa0dbdbab0d05
   zh: 1d86af0284f538f0
-/16/16:  # The Web interface › What this component does not decide
+/17/17:  # The Web interface › What this component does not decide
   en: f9f139ce22bde4eb
   zh: 6d3ca4ac812d2d14
-/17/17:  # The Web interface › Composition
+/18/18:  # The Web interface › Composition
   en: c690a96f07851c31
   zh: deb7253b6c473d04
-/18/18:  # The Web interface › The obligation it carries
+/19/19:  # The Web interface › The obligation it carries
   en: 0c522d5d1bc3afb4
   zh: fc332f3c1a8abdd8

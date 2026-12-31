@@ -84,8 +84,20 @@ It also branches a completed two-turn conversation, checks the original and fork
 and rewinds the second user message through the editable replacement control.
 Run one scenario while debugging with `node test/browser/turn.mjs <scenario>`; the scenario names
 are `shared-answer`, `shared-cancel`, `slow-attach`, `disconnect`, `recipient-disconnect`,
-`answer-race`, `network-recovery`, `fork-and-rewind`, `attachment-round-trip` and
-`attachment-cancel`. These are real page interactions, not direct HTTP calls from the driver.
+`answer-race`, `network-recovery`, `fork-and-rewind`, `attachment-round-trip`,
+`attachment-cancel`, `model-choice`, `input-modes`, `approval-preset`, `rail-collapse`,
+`language-and-navigation` and `responsive-and-validation`. These are real page interactions,
+not direct HTTP calls from the driver.
+
+`language-and-navigation` covers the reader's own settings and the surface's keyboard and
+labelling contract: a message in Chinese round-trips unchanged, the language and theme picked
+in settings are written down and survive a reload, the session and view the reader left are
+reopened after a reload, the skip link is the first tab stop, every visible control has a
+name, no control is smaller than a 24px target, and the settings fields are named by their
+labels. `responsive-and-validation` covers the narrow viewport and 200% zoom (no horizontal
+scroll, the rail is an overlay that opens closed), a whitespace-only entry (Send is
+disabled), a 2000-character entry (not truncated), and choosing a session from a management
+page (the conversation comes forward).
 
 The attachment scenario selects a file through the browser, uploads it in protocol-sized chunks,
 sends its reference with the message, reloads the session and downloads the same bytes. The
@@ -140,11 +152,17 @@ src/
   stream.ts           the /events subscription (session/update, session/request)
   conversation.ts     the stream folded into the conversation (pure, tested)
   slots.ts            the slot contract as data
+  i18n.ts             the interface's own words, in the languages it says them in
+  theme.ts            the reader's theme: system, fixed light, fixed dark
+  remember.ts         the session, page and view the tab remembers across a reload
   styles/tokens.css   DESIGN.md → CSS custom properties (light + dark)
 test/
   contract.test.ts    the contract's clauses, as assertions against the source
   slots.test.ts       the slot contract, as assertions
   conversation.test.ts  the stream fold, as assertions
+  i18n.test.ts        the dictionary: a key in both languages, a gap answers itself
+  theme.test.ts       the theme choice writes data-theme, and the system leaves it off
+  remember.test.ts    what a reload remembers, and a corrupt record reads as none
 DESIGN.md             the token spec (single source of truth)
 DESIGN-explained.md   why the tokens are what they are, and where this surface deviates
 ```

@@ -74,8 +74,16 @@ wrapper 和浏览器二进制属于 runner 镜像或测试缓存，不从宿主�
 回退第二条用户消息。
 可运行 `node test/browser/turn.mjs <scenario>`；场景名为 `shared-answer`、`shared-cancel`、
 `slow-attach`、`disconnect`、`recipient-disconnect`、`answer-race`、`network-recovery`、
-`fork-and-rewind`、`attachment-round-trip` 和 `attachment-cancel`。
+`fork-and-rewind`、`attachment-round-trip`、`attachment-cancel`、`model-choice`、`input-modes`、
+`approval-preset`、`rail-collapse`、`language-and-navigation` 和 `responsive-and-validation`。
 这些都是页面的真实交互，不是由驱动器直接发送 HTTP 业务请求。
+
+`language-and-navigation` 覆盖读者自己的设置与表面的键盘、命名契约：中文消息原样往返；
+在设置里选的语言与主题会被记下并在刷新后保留；读者离开的会话与视图在刷新后重新打开；
+跳转链接是第一个 Tab 停靠点；每个可见控件都有名字；没有小于 24px 的控件；设置字段由
+自己的 label 命名。`responsive-and-validation` 覆盖窄视口与 200% 缩放（无横向滚动、左栏是
+默认关闭的浮层）、纯空白输入（发送按钮禁用）、2000 字符输入（不被截断）、以及从管理页
+选择会话（对话回到前面）。
 
 附件场景通过浏览器选择文件，按协议片大小分片上传，把引用随消息发送，再刷新会话并下载同一份
 字节。`attachment-cancel` 场景在后续分片期间取消上传，并检查暂存内容已清理，不留下不完整上传。
@@ -125,11 +133,17 @@ src/
   stream.ts           /events 订阅（session/update、session/request）
   conversation.ts     流折叠成对话（纯函数，有断言）
   slots.ts            槽位契约，作为数据
+  i18n.ts             界面自己的话，按它使用的语言分列
+  theme.ts            读者的主题：跟随系统、固定浅色、固定深色
+  remember.ts         标签页在刷新后记得的会话、页面与视图
   styles/tokens.css   DESIGN.md → CSS 自定义属性（亮 + 暗）
 test/
   contract.test.ts    契约的条款，作为对源码的断言
   slots.test.ts       槽位契约，作为断言
   conversation.test.ts  流折叠，作为断言
+  i18n.test.ts        字典：一个键在两种语言都有，缺键显示键本身
+  theme.test.ts       主题选择写入 data-theme，跟随系统则不设该属性
+  remember.test.ts    刷新记得什么，损坏的记录读作没有
 DESIGN.md             token 规格（单一真相来源）
 DESIGN-explained.md   这些 token 为什么是这样，以及本表面在哪偏离
 ```

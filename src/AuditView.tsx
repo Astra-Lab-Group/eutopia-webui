@@ -9,8 +9,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { trajectory } from "./api";
 import { auditCounts, auditOf } from "./audit";
+import { t, useLanguage } from "./i18n.ts";
 
 export function AuditView({ session }: { session: string | null }) {
+  useLanguage();
   const [entries, setEntries] = useState<Awaited<ReturnType<typeof trajectory>>>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -41,20 +43,20 @@ export function AuditView({ session }: { session: string | null }) {
   return (
     <div data-view="audit" style={{ flex: 1, overflow: "auto", padding: "var(--space-lg)" }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: "var(--space-sm)", marginBottom: "var(--space-sm)" }}>
-        <h2 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>Audit</h2>
+        <h2 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>{t("page.audit")}</h2>
         {findings.length > 0 && (
           <span data-slot="audit.counts" style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-small)" }}>
             {Object.entries(counts).map(([k, n]) => `${k} ×${n}`).join(" · ")}
           </span>
         )}
         <button type="button" className="u-btn-secondary" data-action="audit-refresh" onClick={() => void load()}>
-          Refresh
+          {t("page.refresh")}
         </button>
       </div>
       {error && <div role="alert" style={{ color: "var(--color-error)" }}>{error}</div>}
       {!error && !loading && findings.length === 0 && (
         <div style={{ color: "var(--color-text-muted)" }}>
-          This session's record holds nothing to verify yet.
+          {t("audit.empty")}
         </div>
       )}
       {findings.length > 0 && (

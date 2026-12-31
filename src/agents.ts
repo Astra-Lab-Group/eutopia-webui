@@ -15,6 +15,7 @@
 // loads `.ts` and not `.tsx`).
 
 import { createElement } from "react";
+import { t } from "./i18n.ts";
 
 /** One child a session started, as `plugin:subagents/live` states it. */
 export interface LiveSubagent {
@@ -171,13 +172,14 @@ export function SubagentsPanel({ entries }: { entries?: unknown }) {
   const state = agentStateOf(Array.isArray(entries) ? entries : null);
   return createElement(
     "section",
+    // The rail's tab strip already names the panel — the tab is its title, and a second
+    // heading under it says the same word twice.
     { "data-slot": "sidebar.right.tab", "data-key": "subagents", className: "u-rightpanel" },
-    createElement("h3", { className: "u-rightpanel-title" }, "Subagents"),
     state.live.length === 0 && state.reclaimed === 0
       ? createElement(
           "p",
           { className: "u-rightpanel-empty", "data-empty": "subagents" },
-          "This session has started no subagent.",
+          t("subagents.none"),
         )
       : createElement(
           "ul",

@@ -14,6 +14,7 @@ import { countsByKind, hiddenFromProjection, type TrajectoryPage } from "./traje
 import { SlotView } from "./slotview";
 import type { Item } from "./conversation";
 import type { RequestMessage } from "./stream";
+import { t, useLanguage } from "./i18n.ts";
 
 /** What a conversation view receives: the session's own data. */
 export interface ConversationData {
@@ -36,6 +37,7 @@ function ItemView({
   onFork?: (at: string) => void;
   onRewind?: (at: string, text: string) => void;
 }) {
+  useLanguage();
   const [rewinding, setRewinding] = useState(false);
   const [replacement, setReplacement] = useState(item.kind === "message" ? item.text : "");
   if (item.kind === "message") {
@@ -65,7 +67,7 @@ function ItemView({
               URL.revokeObjectURL(href);
             })}
           >
-            Download attachment ({reference.mediaType ?? "file"}, {reference.bytes ?? 0} bytes)
+            {t("message.downloadAttachment")} ({reference.mediaType ?? "file"}, {reference.bytes ?? 0} bytes)
           </button>
         ))}
         {user && at && (
@@ -73,7 +75,7 @@ function ItemView({
             <IconButton
               data-action="fork"
               data-at={at}
-              label="Branch here"
+              label={t("message.branchHere")}
               icon={<IconGitBranch />}
               onClick={() => onFork?.(at)}
             />
@@ -81,7 +83,7 @@ function ItemView({
               <IconButton
                 data-action="rewind"
                 data-at={at}
-                label="Start again here"
+                label={t("message.startAgainHere")}
                 icon={<IconRotate />}
                 onClick={() => {
                   setReplacement(item.text);
@@ -92,14 +94,14 @@ function ItemView({
               <>
                 <input
                   data-action="rewind-input"
-                  aria-label="Replacement message"
+                  aria-label={t("message.replacement")}
                   value={replacement}
                   onChange={(event) => setReplacement(event.target.value)}
                   className="u-composer-input"
                 />
                 <IconButton
                   data-action="rewind-confirm"
-                  label="Rewind"
+                  label={t("message.rewind")}
                   primary
                   disabled={!replacement.trim()}
                   icon={<IconCheck />}
@@ -108,7 +110,7 @@ function ItemView({
                     onRewind?.(at, replacement);
                   }}
                 />
-                <IconButton label="Keep" icon={<IconX />} onClick={() => setRewinding(false)} />
+                <IconButton label={t("message.keep")} icon={<IconX />} onClick={() => setRewinding(false)} />
               </>
             )}
           </div>
@@ -159,17 +161,17 @@ export function RequestCard({
   const isApproval = request.kind === "approval";
   return (
     <div data-kind="request" data-request-kind={request.kind} className="u-approval-card">
-      <div style={{ fontWeight: 500 }}>{isApproval ? "Approval requested" : "Question"}</div>
+      <div style={{ fontWeight: 500 }}>{isApproval ? t("message.approvalRequested") : t("message.question")}</div>
       <div style={{ margin: "var(--space-sm) 0" }}>{payload.consequence ?? payload.question ?? ""}</div>
       {isApproval ? (
         <div style={{ display: "flex", gap: "var(--space-sm)" }}>
-          <button className="u-approval-accept" onClick={() => void answer(session, request.id, "allow-once").then(onAnswered)}>Allow once</button>
-          <button className="u-btn-secondary" onClick={() => void answer(session, request.id, "allow-always").then(onAnswered)}>Always</button>
-          <button className="u-approval-refuse" onClick={() => void answer(session, request.id, "refuse").then(onAnswered)}>Refuse</button>
+          <button className="u-approval-accept" onClick={() => void answer(session, request.id, "allow-once").then(onAnswered)}>{t("message.allowOnce")}</button>
+          <button className="u-btn-secondary" onClick={() => void answer(session, request.id, "allow-always").then(onAnswered)}>{t("message.always")}</button>
+          <button className="u-approval-refuse" onClick={() => void answer(session, request.id, "refuse").then(onAnswered)}>{t("message.refuse")}</button>
         </div>
       ) : (
         <div style={{ display: "flex", gap: "var(--space-sm)" }}>
-          <button className="u-btn-secondary" onClick={() => void answer(session, request.id, "skipped").then(onAnswered)}>Skip</button>
+          <button className="u-btn-secondary" onClick={() => void answer(session, request.id, "skipped").then(onAnswered)}>{t("message.skip")}</button>
           <button className="u-btn-secondary" onClick={() => void answer(session, request.id, "cannot-answer").then(onAnswered)}>
             Cannot answer
           </button>
@@ -222,6 +224,7 @@ export interface ConversationPaneData extends ConversationData {
 
 /** The conversation as one of the session's views. */
 export function ConversationPane({ data }: { data: ConversationPaneData }) {
+  useLanguage();
   return (
     <div
       data-kind="conversation"
@@ -234,7 +237,7 @@ export function ConversationPane({ data }: { data: ConversationPaneData }) {
     >
       {data.hasMore && (
         <button data-action="load-older" className="u-btn-secondary" onClick={() => data.onLoadOlder()}>
-          Load earlier
+          {t("conversation.loadEarlier")}
         </button>
       )}
       {data.error && (
@@ -248,6 +251,7 @@ export function ConversationPane({ data }: { data: ConversationPaneData }) {
 }
 
 export function ConversationView({ data }: { data: ConversationData }) {
+  useLanguage();
   return (
     <>
       {data.items.map((item, i) => (
@@ -276,6 +280,7 @@ export function ConversationView({ data }: { data: ConversationData }) {
  * scrolling away must not hide the question (webui.md §Acting on a message).
  */
 export function PendingRequests({ data }: { data: ConversationData }) {
+  useLanguage();
   if (data.requests.length === 0) return null;
   return (
     <div className="u-pending" data-slot="conversation.request">
@@ -331,19 +336,19 @@ export function TrajectoryView({ session }: { session: string | null }) {
   return (
     <div data-view="trajectory" style={{ flex: 1, overflow: "auto", padding: "var(--space-lg)" }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: "var(--space-sm)", marginBottom: "var(--space-sm)" }}>
-        <h2 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>Trajectory</h2>
+        <h2 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>{t("page.trajectoryTitle")}</h2>
         {entries.length > 0 && (
           <span data-slot="trajectory.counts" style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-small)" }}>
             {Object.entries(counts).map(([k, n]) => `${k} ×${n}`).join(" · ")}
           </span>
         )}
         <button type="button" className="u-btn-secondary" data-action="trajectory-refresh" onClick={() => void load()}>
-          Refresh
+          {t("page.refresh")}
         </button>
       </div>
       {error && <div role="alert" style={{ color: "var(--color-error)" }}>{error}</div>}
       {!error && !loading && entries.length === 0 && (
-        <div style={{ color: "var(--color-text-muted)" }}>This session's record holds no entry to show.</div>
+        <div style={{ color: "var(--color-text-muted)" }}>{t("conversation.recordEmpty")}</div>
       )}
       {entries.length > 0 && (
         <ol data-slot="trajectory.entries" style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "var(--space-xs)" }}>
