@@ -2,6 +2,11 @@
 ;;; preceding result. Browser text is never interpolated into a command.
 (use-modules (srfi srfi-1) (eutopia llm) (eutopia program))
 
+;; The harness reads and writes UTF-8 on its ports (the wire is UTF-8, a session file is
+;; UTF-8). A process started without a locale — this script is spawned by the adapter, and
+;; a service manager passes no LANG either — would read every non-ASCII character as `?`.
+(setlocale LC_ALL "C.UTF-8")
+
 (define (terminal n command)
   (llm-message (list 'role 'assistant)
                (list 'content
@@ -53,7 +58,12 @@
       (let ((emit (assq 'on-event request)))
         (when emit
           ((cdr emit) (llm-usage (prompt 1200) (completion 340) (cache-read 900)))))
-      (cond ((equal? task "attachment test") (answer "attachment received"))
+      (cond
+            ;; A message in the reader's own script is answered with the same script: the
+            ;; transcript is the place a reader checks that their text arrived unchanged.
+            ((and task (string-contains task "中文测试"))
+             (answer (string-append "echo: " task)))
+            ((equal? task "attachment test") (answer "attachment received"))
             ((equal? task "branch first") (answer "reply first"))
             ((equal? task "branch second") (answer "reply second"))
             ((equal? task "replacement text") (answer "reply replacement"))

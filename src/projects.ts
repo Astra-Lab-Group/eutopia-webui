@@ -8,6 +8,7 @@
 //
 // Like the other data modules this one carries no JSX, so `node --test` loads it directly.
 
+import { t } from "./i18n.ts";
 /** One project the deployment holds. */
 export interface Project {
   id: string;
@@ -93,7 +94,7 @@ export function groupByProject(
   for (const p of projects) {
     byKey.set(`project:${p.id}`, { key: `project:${p.id}`, title: p.name, sessions: [] });
   }
-  const ungrouped: ProjectGroup = { key: "none", title: "No project", sessions: [] };
+  const ungrouped: ProjectGroup = { key: "none", title: t("nav.noProject"), sessions: [] };
   for (const s of sessions) {
     const affiliation = affiliationOf(s.project);
     const group = affiliation ? byKey.get(`project:${affiliation.id}`) : undefined;

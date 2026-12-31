@@ -10,6 +10,7 @@
 
 // The WebUI build's own version. The Vite build replaces `__EUTOPIA_WEBUI_VERSION__` with a
 // string literal; a build that did not define it reads as `dev`.
+import { t } from "./i18n.ts";
 export const WEBUI_BUILD_VERSION: string =
   typeof __EUTOPIA_WEBUI_VERSION__ === "string" ? __EUTOPIA_WEBUI_VERSION__ : "dev";
 
@@ -98,7 +99,7 @@ export function groupSessions(
   const byProject = new Map<string, SessionGroup>();
   for (const s of sessions) {
     const key = typeof s.project === "string" && s.project !== "" ? `project:${s.project}` : "recent";
-    const group = byProject.get(key) ?? { key, title: key === "recent" ? "Recent" : s.project!, sessions: [] };
+    const group = byProject.get(key) ?? { key, title: key === "recent" ? t("surface.recent") : s.project!, sessions: [] };
     group.sessions.push(s);
     byProject.set(key, group);
   }

@@ -4,11 +4,14 @@ import { onConnectionLost } from "./stream";
 import { createRoot } from "react-dom/client";
 import "./styles/tokens.css";
 import { App } from "./App";
+import { t, useLanguage } from "./i18n.ts";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("eutopia-webui: no #root element in the document");
 
 function Admission() {
+  // The sign-in page speaks the reader's language too.
+  useLanguage();
   // `admitted` is the answer the harness gave this connection. It does not survive a
   // reload — a reload is a new socket connection. What survives is the session cookie the
   // interface server set when the login was accepted, and the surface asks the harness to
@@ -21,7 +24,7 @@ function Admission() {
   useEffect(() => onConnectionLost(() => {
     setAdmitted(false);
     setChecking(false);
-    setError("Connection lost. Please sign in again.");
+    setError(t("app.connectionLost"));
   }), []);
   useEffect(() => {
     let cancelled = false;
@@ -41,7 +44,7 @@ function Admission() {
   if (checking) {
     return <main style={{ maxWidth: "24rem", margin: "12vh auto", padding: "var(--space-lg)", fontFamily: "var(--font-body)" }}>
       <h1>Eutopia</h1>
-      <p role="status" style={{ color: "var(--color-text-muted)" }}>Restoring your session…</p>
+      <p role="status" style={{ color: "var(--color-text-muted)" }}>{t("app.restoring")}</p>
     </main>;
   }
   return <main style={{ maxWidth: "24rem", margin: "12vh auto", padding: "var(--space-lg)", fontFamily: "var(--font-body)" }}>
@@ -62,18 +65,18 @@ function Admission() {
         if (typeof result !== "string" || result === "") throw Error("not admitted");
         setAdmitted(true);
       } catch {
-        setError(window.isSecureContext ? "Sign-in failed." : "Use HTTPS to sign in.");
+        setError(window.isSecureContext ? t("app.signInFailed") : t("app.useHttps"));
       } finally {
         (form.elements.namedItem("password") as HTMLInputElement).value = "";
         setBusy(false);
       }
     }}>
-      <label htmlFor="username">Username</label>
+      <label htmlFor="username">{t("app.username")}</label>
       <input required className="u-composer-input" id="username" name="username" autoComplete="username" />
-      <label htmlFor="password">Password</label>
+      <label htmlFor="password">{t("app.password")}</label>
       <input required className="u-composer-input" id="password" name="password" type="password" autoComplete="current-password" />
       {error && <div role="alert" style={{ color: "var(--color-error)" }}>{error}</div>}
-      <button data-action="login" disabled={busy} className="u-btn-primary">Sign in</button>
+      <button data-action="login" disabled={busy} className="u-btn-primary">{t("app.signIn")}</button>
     </form>
   </main>;
 }

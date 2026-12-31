@@ -41,7 +41,7 @@ export function declareSurfaceContributions(): void {
     slot: "main",
     key: "settings",
     kind: "page",
-    title: "Settings",
+    title: "nav.settings",
     render: () => createElement(SettingsView) as ReactNode,
   });
 
@@ -52,7 +52,7 @@ export function declareSurfaceContributions(): void {
     slot: "main",
     key: "components",
     kind: "page",
-    title: "Components",
+    title: "page.components",
     render: () => createElement(ComponentsView) as ReactNode,
   });
 
@@ -62,7 +62,7 @@ export function declareSurfaceContributions(): void {
     slot: "main",
     key: "skills",
     kind: "page",
-    title: "Skills",
+    title: "page.skills",
     render: () => createElement(SkillsView) as ReactNode,
   });
 
@@ -82,7 +82,7 @@ export function declareSurfaceContributions(): void {
     slot: "main",
     key: "schedules",
     kind: "page",
-    title: "Scheduled jobs",
+    title: "page.schedules",
     render: () => createElement(SchedulesView) as ReactNode,
   });
 
@@ -158,7 +158,7 @@ export function declareSurfaceContributions(): void {
     slot: "sidebar.right.tab",
     key: "subagents",
     kind: "view",
-    title: "Subagents",
+    title: "page.subagents",
     render: (data) => createElement(SubagentsPanel, { entries: data?.ledger }) as ReactNode,
   });
 
@@ -170,7 +170,7 @@ export function declareSurfaceContributions(): void {
     slot: "conversation.view",
     key: "conversation",
     kind: "view",
-    title: "Conversation",
+    title: "nav.conversation",
     render: (data) => createElement(ConversationPane, { data }) as ReactNode,
   });
 
@@ -180,7 +180,7 @@ export function declareSurfaceContributions(): void {
     slot: "conversation.view",
     key: "trajectory",
     kind: "view",
-    title: "Trajectory",
+    title: "page.trajectory",
     render: (data) => createElement(TrajectoryView, { session: data?.session ?? null }) as ReactNode,
   });
 
@@ -191,7 +191,7 @@ export function declareSurfaceContributions(): void {
     slot: "conversation.view",
     key: "audit",
     kind: "view",
-    title: "Audit",
+    title: "page.audit",
     render: (data) => createElement(AuditView, { session: data?.session ?? null }) as ReactNode,
   });
 }
