@@ -9,8 +9,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { mcpServers } from "./api";
 import { mcpServersOf } from "./mcp";
+import { t, useLanguage } from "./i18n.ts";
 
 export function McpView() {
+  useLanguage();
   const [roster, setRoster] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,9 +35,12 @@ export function McpView() {
     <div data-page="mcp" style={{ padding: "var(--space-lg)", overflow: "auto" }}>
       <h2 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>MCP</h2>
       {error && <div role="alert" style={{ color: "var(--color-error)" }}>{error}</div>}
-      {!error && servers.length === 0 && (
+      {!error && roster === null && (
+        <div role="status" style={{ color: "var(--color-text-muted)" }}>{t("mcp.loading")}</div>
+      )}
+      {!error && roster !== null && servers.length === 0 && (
         <div style={{ color: "var(--color-text-muted)" }}>
-          This deployment declares no MCP server.
+          {t("mcp.none")}
         </div>
       )}
       {servers.length > 0 && (
@@ -55,7 +60,7 @@ export function McpView() {
                 </span>
                 {/* declared and connected are different facts: the page says which this is */}
                 <span data-field="connected" style={{ fontSize: "var(--font-size-small)", color: s.connected ? "var(--color-text)" : "var(--color-text-muted)" }}>
-                  {s.connected ? "connected" : "not connected"}
+                  {s.connected ? t("mcp.connected") : t("mcp.notConnected")}
                 </span>
               </div>
               {s.url && (

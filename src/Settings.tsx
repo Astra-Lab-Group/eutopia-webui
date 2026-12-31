@@ -18,6 +18,8 @@ import {
 } from "./config";
 import { boolOf, draftState, planDrafts, seedDrafts, type DraftState, type Drafts } from "./drafts";
 import { SlotView } from "./slotview";
+import { t, useLanguage, LANGUAGES, type Language } from "./i18n.ts";
+import { THEMES, useTheme, type Theme } from "./theme.ts";
 
 /**
  * One field's control, drawn from what its component declared it to be.
@@ -31,19 +33,24 @@ function FieldControl({
   field,
   state,
   onChange,
+  id,
 }: {
   field: ConfigField;
   state: DraftState;
   onChange: (text: string) => void;
+  /** The id the row's label names: a label and its control are one thing to a reader. */
+  id: string;
 }) {
+  useLanguage();
   const kind = state.kind;
   if (kind === "credential") {
     return (
       <input
+        id={id}
         type="password"
         autoComplete="off"
         value={state.text}
-        placeholder={state.present ? "set — type to replace" : "unset"}
+        placeholder={state.present ? t("settings.credentialSet") : t("settings.credentialUnset")}
         onChange={(e) => onChange(e.target.value)}
         className="u-field-input"
         style={{ flex: 1 }}
@@ -54,6 +61,7 @@ function FieldControl({
     const choices = field.schema?.choices ?? [];
     return (
       <select
+        id={id}
         value={state.text}
         onChange={(e) => onChange(e.target.value)}
         className="u-field-input"
@@ -76,6 +84,7 @@ function FieldControl({
     const value = boolOf(state.text);
     return (
       <input
+        id={id}
         type="checkbox"
         className="u-field-check"
         checked={value === true}
@@ -87,6 +96,7 @@ function FieldControl({
   if (kind === "number") {
     return (
       <input
+        id={id}
         type="number"
         value={state.text}
         onChange={(e) => onChange(e.target.value)}
@@ -97,6 +107,7 @@ function FieldControl({
   }
   return (
     <input
+      id={id}
       value={state.text}
       onChange={(e) => onChange(e.target.value)}
       className="u-field-input"
@@ -109,17 +120,18 @@ function FieldControl({
 function notAccepted(field: ConfigField): string {
   switch (field.schema?.type) {
     case "number":
-      return "Not a number.";
+      return t("settings.error.notNumber");
     case "boolean":
-      return "Not true or false.";
+      return t("settings.error.notBoolean");
     case "select":
-      return "Not one of the values this field offers.";
+      return t("settings.error.notOffered");
     default:
-      return "Not a value this field accepts.";
+      return t("settings.error.notAccepted");
   }
 }
 
 function SectionForm({ section, onChanged }: { section: ConfigSection; onChanged: () => void }) {
+  useLanguage();
   const [drafts, setDrafts] = useState<Drafts>(() => seedDrafts(section.fields));
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -173,8 +185,12 @@ function SectionForm({ section, onChanged }: { section: ConfigSection; onChanged
               data-field={f.key}
               style={{ display: "flex", gap: "var(--space-sm)", padding: "var(--space-sm) 0" }}
             >
-              <label style={{ minWidth: "10rem", color: "var(--color-text-muted)" }}>{f.key}</label>
+              <label
+                htmlFor={`field-${section.id}-${f.key}`}
+                style={{ minWidth: "10rem", color: "var(--color-text-muted)" }}
+              >{f.key}</label>
               <FieldControl
+                id={`field-${section.id}-${f.key}`}
                 field={f}
                 state={state}
                 onChange={(text) => setDrafts((d) => new Map(d).set(f.key, text))}
@@ -201,11 +217,11 @@ function SectionForm({ section, onChanged }: { section: ConfigSection; onChanged
           disabled={blocked}
           onClick={() => void save()}
         >
-          {saving ? "Saving…" : "Save"}
+          {saving ? t("settings.saving") : t("settings.save")}
         </button>
         {failed && (
           <span role="status" style={{ color: "var(--color-error)" }}>
-            Not accepted — your changes are kept.
+            {t("settings.refused")}
           </span>
         )}
       </div>
@@ -214,6 +230,8 @@ function SectionForm({ section, onChanged }: { section: ConfigSection; onChanged
 }
 
 export function SettingsView() {
+  const [language, setLanguage] = useLanguage();
+  const [theme, setTheme] = useTheme();
   const [described, setDescribed] = useState<DescribedComponent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState<string>("");
@@ -268,12 +286,46 @@ export function SettingsView() {
 
   return (
     <div data-page="settings" style={{ padding: "var(--space-lg)", overflow: "auto" }}>
-      <h2 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>Settings</h2>
+      <h2 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>{t("settings.title")}</h2>
+      {/* The interface's own language: a value the reader picks, kept on this machine. It is
+          not the deployment's configuration and travels nowhere — a reader on a Chinese
+          browser sees Chinese before they ever open this page. */}
+      <div data-slot="settings.language" style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", margin: "var(--space-sm) 0" }}>
+        <label htmlFor="eutopia-language" style={{ color: "var(--color-text-muted)" }}>{t("settings.language")}</label>
+        <select
+          id="eutopia-language"
+          data-action="settings-language"
+          className="u-field-input"
+          value={language}
+          onChange={(event) => setLanguage(event.target.value as Language)}
+        >
+          {LANGUAGES.map((option) => (
+            <option key={option.id} value={option.id}>{option.label}</option>
+          ))}
+        </select>
+      </div>
+      {/* The theme a renderer shows: the interface's own state, never deployment
+          configuration (webui.md §Interface settings). Fixed light, fixed dark, or the
+          system's own choice, which leaves the decision to `prefers-color-scheme`. */}
+      <div data-slot="settings.theme" style={{ display: "flex", alignItems: "center", gap: "var(--space-sm)", margin: "var(--space-sm) 0" }}>
+        <label htmlFor="eutopia-theme" style={{ color: "var(--color-text-muted)" }}>{t("settings.theme")}</label>
+        <select
+          id="eutopia-theme"
+          data-action="settings-theme"
+          className="u-field-input"
+          value={theme}
+          onChange={(event) => setTheme(event.target.value as Theme)}
+        >
+          {THEMES.map((option) => (
+            <option key={option.id} value={option.id}>{t(option.key)}</option>
+          ))}
+        </select>
+      </div>
       {error && <div style={{ color: "var(--color-error)" }}>{error}</div>}
       {/* the settings extension point: contributions over the deployment's configuration */}
       <SlotView slot="settings.section" data={{ sections: described, reload: () => void load() }} />
       {sections.length === 0 && !error && (
-        <div style={{ color: "var(--color-text-muted)" }}>No deployment configuration to show.</div>
+        <div style={{ color: "var(--color-text-muted)" }}>{t("settings.noConfiguration")}</div>
       )}
       {sections.length > 0 && (
         <div className="u-settings-body">

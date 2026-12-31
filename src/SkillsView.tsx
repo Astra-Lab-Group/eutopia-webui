@@ -7,8 +7,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { skillsCatalogue } from "./api";
 import { skillsOf } from "./skills";
+import { t, useLanguage } from "./i18n.ts";
 
 export function SkillsView() {
+  useLanguage();
   const [catalogue, setCatalogue] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,11 +31,14 @@ export function SkillsView() {
 
   return (
     <div data-page="skills" style={{ padding: "var(--space-lg)", overflow: "auto" }}>
-      <h2 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>Skills</h2>
+      <h2 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>{t("skills.title")}</h2>
       {error && <div style={{ color: "var(--color-error)" }}>{error}</div>}
-      {!error && skills.length === 0 && (
+      {!error && catalogue === null && (
+        <div role="status" style={{ color: "var(--color-text-muted)" }}>{t("page.loading")}</div>
+      )}
+      {!error && catalogue !== null && skills.length === 0 && (
         <div style={{ color: "var(--color-text-muted)" }}>
-          This deployment offers no skill to show.
+          {t("skills.none")}
         </div>
       )}
       {skills.length > 0 && (

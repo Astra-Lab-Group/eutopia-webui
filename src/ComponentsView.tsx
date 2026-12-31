@@ -8,10 +8,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { configDescribe } from "./api";
 import { componentsOf, type ComponentRow } from "./components";
+import { t, useLanguage } from "./i18n.ts";
 
 function FieldList({ row }: { row: ComponentRow }) {
   if (row.fields.length === 0) {
-    return <div style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-small)" }}>No configuration fields.</div>;
+    return <div style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-small)" }}>{t("components.noFields")}</div>;
   }
   return (
     <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "var(--space-xs)" }}>
@@ -28,6 +29,7 @@ function FieldList({ row }: { row: ComponentRow }) {
 }
 
 export function ComponentsView() {
+  useLanguage();
   const [described, setDescribed] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,11 +50,14 @@ export function ComponentsView() {
 
   return (
     <div data-page="components" style={{ padding: "var(--space-lg)", overflow: "auto" }}>
-      <h2 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>Components</h2>
+      <h2 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>{t("components.title")}</h2>
       {error && <div style={{ color: "var(--color-error)" }}>{error}</div>}
-      {!error && rows.length === 0 && (
+      {!error && described === null && (
+        <div role="status" style={{ color: "var(--color-text-muted)" }}>{t("page.loading")}</div>
+      )}
+      {!error && described !== null && rows.length === 0 && (
         <div style={{ color: "var(--color-text-muted)" }}>
-          This deployment configures no component to show.
+          {t("page.componentsEmpty")}
         </div>
       )}
       {rows.length > 0 && (

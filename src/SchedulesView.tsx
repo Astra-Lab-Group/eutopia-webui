@@ -9,8 +9,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { scheduleList } from "./api";
 import { schedulesOf, whenText } from "./schedules";
+import { t, useLanguage } from "./i18n.ts";
 
 export function SchedulesView() {
+  useLanguage();
   const [roster, setRoster] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,11 +33,14 @@ export function SchedulesView() {
 
   return (
     <div data-page="schedules" style={{ padding: "var(--space-lg)", overflow: "auto" }}>
-      <h2 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>Scheduled jobs</h2>
+      <h2 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0 }}>{t("schedules.title")}</h2>
       {error && <div role="alert" style={{ color: "var(--color-error)" }}>{error}</div>}
-      {!error && schedules.length === 0 && (
+      {!error && roster === null && (
+        <div role="status" style={{ color: "var(--color-text-muted)" }}>{t("page.loading")}</div>
+      )}
+      {!error && roster !== null && schedules.length === 0 && (
         <div style={{ color: "var(--color-text-muted)" }}>
-          This deployment declares no scheduled job.
+          {t("schedules.none")}
         </div>
       )}
       {schedules.length > 0 && (

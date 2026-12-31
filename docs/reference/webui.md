@@ -209,6 +209,29 @@ The view tab bar is hidden while fewer than two views are available. Closing a t
 session (`session/close`) and leaves its record on disk; closing the last tab leaves an empty
 surface from which a new session is opened, never a guess at one.
 
+## The interface speaks the reader's language, in the reader's theme
+
+**The interface's own words are a dictionary, not literals.** A button's label, a page's
+title, the sentence that says a connection was lost — each is a key with a string per
+language. The reader's browser decides at first (`navigator.language`), and a language picked
+in settings is written down and kept. A key no language carries shows the key itself: a
+visible gap, never a blank control and never a crash. The document's `lang` follows the
+language in force.
+
+**The theme is the reader's choice, not the deployment's.** Fixed light, fixed dark, or the
+system's own choice, which leaves the decision to `prefers-color-scheme` (DESIGN.md → Colors).
+A fixed choice sets `data-theme` on the document; following the system leaves the attribute
+off. Like the language it is the interface's own state — never `config/describe` or
+`config/set` — and it is kept on this machine, so a reload shows the same theme.
+
+**The surface remembers what the reader was looking at.** The session that was open, the page
+they were on and the view they left each session on are the reader's view of the harness, not
+harness state: they live in the tab and survive a reload. The remembered session is validated
+against the harness's session list before it is reopened; a session the harness no longer
+lists is not reopened — the empty state is the honest answer, never a guess at a session that
+is gone. A new tab starts fresh: a second tab on the same session is a second connection of
+its own (ui-server.md §One tab is one connection).
+
 ## Version and connection facts are on the main surface
 
 **What a reader is talking to is visible without opening settings.** Four versions exist and

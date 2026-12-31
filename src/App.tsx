@@ -64,15 +64,24 @@ import { dotState, peerVersionFacts, sessionState, versionFacts } from "./surfac
 import { groupByProject, affiliationOf, type Project } from "./projects";
 import { availableModes, modeFor, type InputMode } from "./modes.ts";
 import { projectCreate, projectList, projectMove } from "./api";
+import { t, useLanguage } from "./i18n.ts";
+import {
+  rememberedPage,
+  rememberedSession,
+  rememberedViews,
+  rememberPage,
+  rememberSession,
+  rememberViewFor,
+} from "./remember.ts";
 
 // What each input mode is called where a reader reads it: the tooltip and what assistive
 // technology announces. The glyphs are deliberately distinct from Cancel's stop — interrupt
 // stops the turn, steer guides it, queue waits for it to end — because two controls that
 // look alike are one control.
-const MODE_LABELS: Record<InputMode, { label: string; icon: ReactNode }> = {
-  interrupt: { label: "Interrupt the turn", icon: <IconHandStop size={16} /> },
-  steer: { label: "Steer the running turn", icon: <IconNavigation size={16} /> },
-  queue: { label: "Queue for after this turn", icon: <IconClock size={16} /> },
+const MODE_LABELS: Record<InputMode, { key: string; icon: ReactNode }> = {
+  interrupt: { key: "composer.mode.interrupt", icon: <IconHandStop size={16} /> },
+  steer: { key: "composer.mode.steer", icon: <IconNavigation size={16} /> },
+  queue: { key: "composer.mode.queue", icon: <IconClock size={16} /> },
 };
 
 // The places this surface announces; a contribution fills one.
@@ -87,10 +96,10 @@ declareSurfaceContributions();
 // rail keeps a narrow icon column rather than disappearing), so the word and the glyph are the
 // same entry — not a second list the rail keeps in step with this one.
 const MANAGEMENT = [
-  { key: "components", title: "Components", icon: <IconComponents size={16} /> },
-  { key: "mcp", title: "MCP", icon: <IconPlug size={16} /> },
-  { key: "skills", title: "Skills", icon: <IconBook size={16} /> },
-  { key: "schedules", title: "Scheduled jobs", icon: <IconClock size={16} /> },
+  { key: "components", titleKey: "page.components", icon: <IconComponents size={16} /> },
+  { key: "mcp", titleKey: "page.mcp", icon: <IconPlug size={16} /> },
+  { key: "skills", titleKey: "page.skills", icon: <IconBook size={16} /> },
+  { key: "schedules", titleKey: "page.schedules", icon: <IconClock size={16} /> },
 ];
 
 // A session's own title when it has one; otherwise the identifier is still what a
@@ -117,16 +126,20 @@ function idOf(reply: unknown): string {
 // A page that has nothing behind it says so, rather than inventing state (PLAN 0.6.0: a
 // page skeleton never shows a number or a state the protocol did not give).
 function ManagementPage({ page }: { page: string }) {
-  const title = MANAGEMENT.find((m) => m.key === page)?.title ?? page;
+  const titleKey = MANAGEMENT.find((m) => m.key === page)?.titleKey;
+  const title = titleKey ? t(titleKey) : page;
   return (
     <div data-page={page} style={{ padding: "var(--space-lg)", color: "var(--color-text-muted)" }}>
       <h2 style={{ fontSize: "var(--font-size-h3)", fontWeight: 600, margin: 0, color: "var(--color-text)" }}>{title}</h2>
-      <p>This surface is not wired to a harness capability yet.</p>
+      <p>{t("page.notWired")}</p>
     </div>
   );
 }
 
 export function App() {
+  // A change of language is a change of every sentence on screen: subscribe so the
+  // shell re-renders when the reader picks one in settings.
+  useLanguage();
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   // The latest session list, readable from a callback that must not be re-created when the
   // list changes (select is a dependency of four effects; re-creating it would re-run them).
@@ -156,16 +169,25 @@ export function App() {
   const [reasoning, setReasoning] = useState<string>("");
   const [paged, setPaged] = useState<Paged>({ conversation: [], cursor: null, hasMore: false });
   // Which page the centre shows: the conversation (`conversation`) or a management page.
-  const [page, setPage] = useState<string>("conversation");
+  // The page the reader was on is the reader's view, so it survives a reload; a page whose
+  // key no longer names anything falls back to the conversation.
+  const [page, setPageState] = useState<string>(() => rememberedPage() ?? "conversation");
+  const setPage = useCallback((next: string) => {
+    setPageState(next);
+    rememberPage(next);
+  }, []);
   // The session the displayed items were loaded for; a mismatch shows no transcript.
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  const views = useRef<ViewMemory>(new Map());
-  const [sessionView, setSessionView] = useState<Record<string, string>>({});
+  const views = useRef<ViewMemory>(new Map(Object.entries(rememberedViews())));
+  const [sessionView, setSessionView] = useState<Record<string, string>>(() => rememberedViews());
 
+  // Whether the harness's session list has answered once: the restore after a reload waits
+  // for that answer rather than for a non-empty list (an empty deployment still answered).
+  const [listLoaded, setListLoaded] = useState(false);
   useEffect(() => {
     listSessions()
-      .then((s) => setSessions(s))
-      .catch((e: unknown) => setError(String(e)));
+      .then((s) => { setSessions(s); setListLoaded(true); })
+      .catch((e: unknown) => { setError(String(e)); setListLoaded(true); });
     projectList()
       .then((r) => setProjects(r?.items ?? []))
       .catch(() => setProjects([]));
@@ -188,7 +210,7 @@ export function App() {
   // interface infers no state beyond the stream).
   const [runningTurn, setRunningTurn] = useState<string | null>(null);
 
-  const select = useCallback(async (id: string) => {
+  const select = useCallback(async (id: string, options?: { keepPage?: boolean }) => {
     subscription.current?.();
     setRunningTurn(null);
     listSessions().then(setSessions).catch(() => {});
@@ -262,8 +284,10 @@ export function App() {
       pending = null;
       setActive(id);
       setLoadedFor(id);
-      // Choosing a session leaves a management page: the conversation comes forward.
-      setPage("conversation");
+      rememberSession(id);
+      // Choosing a session leaves a management page: the conversation comes forward. A
+      // restore after reload keeps the page the reader was on — they did not choose again.
+      if (!options?.keepPage) setPage("conversation");
     } catch (e: unknown) {
       if (subscription.current !== off) return;
       off();
@@ -271,6 +295,26 @@ export function App() {
       setError(String(e));
     }
   }, []);
+
+  // A reload is a new connection: the cookie resumes the account (webui.md §A reload is not
+  // a logout), and the session the reader had open is reopened once the harness's list has
+  // answered. The remembered id is checked against that list first: a session the harness no
+  // longer lists is not reopened, and the surface goes back to the empty state rather than
+  // guessing at one that is gone. The page the reader was on is kept as it was — reopening a
+  // session only pulls the conversation forward when the reader picked one from the list.
+  const restoreDone = useRef(false);
+  useEffect(() => {
+    if (restoreDone.current || !listLoaded) return;
+    restoreDone.current = true;
+    const remembered = rememberedSession();
+    if (remembered && sessions.some((s) => s.id === remembered)) {
+      void select(remembered, { keepPage: true });
+    } else if (remembered) {
+      // The session is gone from the harness: the remembered id is no longer a thing to
+      // reopen, so the empty state is the honest answer.
+      rememberSession(null);
+    }
+  }, [listLoaded, sessions, select]);
 
   // Ask for the older page when the reader reaches the edge of what is shown. An empty page
   // ends it (docs/reference/webui.md §A long conversation is paged).
@@ -415,6 +459,7 @@ export function App() {
       subscription.current = null;
       setActive(null);
       setLoadedFor(null);
+      rememberSession(null);
       setPaged({ conversation: [], cursor: null, hasMore: false });
       setRequests([]);
       listSessions().then(setSessions).catch(() => {});
@@ -436,7 +481,7 @@ export function App() {
     [],
   );
   const [rightTab, setRightTab] = useState<string>("");
-  const chosenRightTab = rightTabs.some((t) => t.key === rightTab)
+  const chosenRightTab = rightTabs.some((tab) => tab.key === rightTab)
     ? rightTab
     : (rightTabs[0]?.key ?? "");
   // A narrow viewport opens with the rail closed: it would cover the conversation.
@@ -445,7 +490,10 @@ export function App() {
     const viewport = window.matchMedia("(max-width: 767px)");
     const sync = () => {
       setNarrowViewport(viewport.matches);
-      if (!viewport.matches) setLeftOpen(true);
+      // The rail is closed on a narrow viewport (it would cover the conversation) and open
+      // on a wide one; a viewport that changed under the reader is the same rule as the
+      // one the page opened with.
+      setLeftOpen(!viewport.matches);
     };
     viewport.addEventListener("change", sync);
     return () => viewport.removeEventListener("change", sync);
@@ -487,6 +535,7 @@ export function App() {
   const chooseView = useCallback((key: string) => {
     if (!active) return;
     rememberView(views.current, active, key);
+    rememberViewFor(active, key);
     setSessionView((m) => ({ ...m, [active]: key }));
   }, [active]);
 
@@ -614,42 +663,78 @@ export function App() {
       data-navigation-open={leftOpen ? "true" : "false"}
       data-right-open={rightOpen ? "true" : "false"}
     >
+      {/* The first thing a keyboard reaches is the way past the frame: a skip link is the
+          one navigation control a reader should never have to tab through the rail to find
+          (WCAG 2.4.1). It is visible only while focused — it is not a button anyone clicks. */}
+      <a href="#eutopia-main" className="u-skip-link" data-action="skip-to-main">
+        {t("nav.skipToMain")}
+      </a>
       <header className="u-topbar">
         <IconButton
           data-action="toggle-left"
-          label={leftOpen ? "Hide navigation" : "Show navigation"}
+          label={leftOpen ? t("nav.hideNavigation") : t("nav.showNavigation")}
           aria-expanded={leftOpen}
           icon={<IconMenu2 />}
           onClick={() => setLeftOpen((v) => !v)}
         />
         {/* the brand: the name the surface is, until there is a mark to draw instead. It is
             a word, not a button — a reader who does not know where they are needs it said. */}
-        <span className="u-brand" data-version="brand">Eutopia</span>
-        {/* the tab strip: the open sessions, occupying the centre's own width */}
+        {/* The document's one h1: every page below draws an h2, and a page whose headings
+            start at h2 has no root for a reader's outline to hang them from. */}
+        <h1 className="u-brand" data-version="brand">Eutopia</h1>
+        {/* the tab strip: the open sessions, occupying the centre's own width. The tab is a
+            control, not a label: a reader who went to a management page or to settings
+            reaches the conversation again by clicking the tab they left it in. */}
         <div className="u-tabstrip" role="tablist">
-          {active && (
-            <span className="u-tab" role="tab" aria-selected="true" data-session={active}>
-              {sessionLabel(sessions.find((s) => s.id === active)?.title, active)}
+          {active ? (
+            <span className="u-tab" role="presentation">
+              <button
+                type="button"
+                role="tab"
+                className="u-tab-name"
+                aria-selected={page === "conversation"}
+                data-action="open-conversation"
+                data-session={active}
+                onClick={() => setPage("conversation")}
+              >
+                {sessionLabel(sessions.find((s) => s.id === active)?.title, active)}
+              </button>
               <IconButton
                 data-action="close-tab"
-                label="Close session"
+                label={t("nav.closeSession")}
                 icon={<IconX size={14} />}
                 onClick={() => void closeTab()}
               />
+            </span>
+          ) : (
+            /* With no session open there is no tab to click back to, and a reader on a
+               management page or in settings would have no way to reach the conversation
+               again. The strip carries the way back itself. */
+            <span className="u-tab" role="presentation">
+              <button
+                type="button"
+                role="tab"
+                className="u-tab-name"
+                aria-selected={page === "conversation"}
+                data-action="open-conversation"
+                onClick={() => setPage("conversation")}
+              >
+                {t("nav.conversation")}
+              </button>
             </span>
           )}
         </div>
         <div className="u-topbar-aux" data-slot="topbar.aux">
           <SlotView slot="topbar.aux" data={{ sessions, active, page, setPage, versions }} />
           {auxContributions.length === 0 && (
-            <span className="u-version" data-version="webui" title="The WebUI build">
+            <span className="u-version" data-version="webui" title={t("version.webui")}>
               webui {versions.webui}
             </span>
           )}
         </div>
         <IconButton
           data-action="toggle-right"
-          label={rightOpen ? "Hide right rail" : "Show right rail"}
+          label={rightOpen ? t("nav.hideRightRail") : t("nav.showRightRail")}
           aria-expanded={rightOpen}
           icon={<IconLayoutSidebarRight />}
           onClick={() => setRightOpen((v) => !v)}
@@ -667,7 +752,7 @@ export function App() {
               onClick={() => setPage(m.key)}
             >
               {m.icon}
-              <span className="u-nav-label">{m.title}</span>
+              <span className="u-nav-label">{t(m.titleKey)}</span>
             </button>
           ))}
           <SlotView slot="sidebar.rail.top" data={{ sessions, active, page, setPage, select: (id: string) => void select(id) }} />
@@ -679,15 +764,15 @@ export function App() {
           style={{ margin: "var(--space-sm) 0" }}
         >
           <IconPlus />
-          <span className="u-nav-label">New session</span>
+          <span className="u-nav-label">{t("nav.newSession")}</span>
         </button>
         {/* A project must exist before a session can belong to one (protocol.md §Projects),
             so the rail carries the one control that makes one. */}
         <div data-slot="sidebar.projects" style={{ display: "flex", gap: "var(--space-xs)", margin: "var(--space-xs) 0" }}>
           <input
             data-field="new-project-name"
-            aria-label="New project name"
-            placeholder="New project"
+            aria-label={t("nav.newProjectName")}
+            placeholder={t("nav.newProject")}
             className="u-field-input"
             value={newProject}
             onChange={(e) => setNewProject(e.target.value)}
@@ -696,7 +781,7 @@ export function App() {
           />
           <IconButton
             data-action="create-project"
-            label="Create project"
+            label={t("nav.createProject")}
             icon={<IconPlus />}
             disabled={newProject.trim() === ""}
             onClick={() => void addProject()}
@@ -714,7 +799,7 @@ export function App() {
                   <IconButton
                     data-action="new-session-in-project"
                     data-project={group.key.replace(/^project:/, "")}
-                    label={`New session in ${group.title}`}
+                    label={t("nav.newSessionIn", { project: group.title })}
                     icon={<IconPlus size={14} />}
                     onClick={() => void startNewIn(group.key.replace(/^project:/, ""))}
                   />
@@ -741,7 +826,7 @@ export function App() {
                       data-session={s.id}
                       aria-haspopup="menu"
                       aria-expanded={moveMenuFor === s.id}
-                      aria-label="Session menu"
+                      aria-label={t("nav.sessionMenu")}
                       className="u-btn-secondary"
                       onClick={() => setMoveMenuFor(moveMenuFor === s.id ? null : s.id)}
                     >
@@ -763,7 +848,7 @@ export function App() {
                             className="u-nav-item"
                             onClick={() => void moveTo(s.id, p.id)}
                           >
-                            Move to {p.name}
+                            {t("nav.moveTo", { project: p.name })}
                           </button>
                         ))}
                         <button
@@ -773,7 +858,7 @@ export function App() {
                           className="u-nav-item"
                           onClick={() => void moveTo(s.id, null)}
                         >
-                          Move to no project
+                          {t("nav.moveToNoProject")}
                         </button>
                       </div>
                     )}
@@ -787,14 +872,14 @@ export function App() {
             (webui.md §Acting on a message: the old session is archived, not deleted) */}
         <IconButton
           data-action="toggle-archived"
-          label={showArchived ? "Hide archived" : "Show archived"}
+          label={showArchived ? t("nav.hideArchived") : t("nav.showArchived")}
           aria-expanded={showArchived}
           icon={<IconArchive />}
           onClick={() => setShowArchived((v) => !v)}
         />
         {showArchived && archived.length > 0 && (
           <div data-group="archived">
-            <div className="u-group-title">Archived</div>
+            <div className="u-group-title">{t("nav.archived")}</div>
             <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
               {archived.map((s) => (
                 <li key={s.id}>
@@ -825,7 +910,7 @@ export function App() {
             onClick={() => setPage("settings")}
           >
             <IconSettings size={16} />
-            <span className="u-nav-label">Settings</span>
+            <span className="u-nav-label">{t("nav.settings")}</span>
           </button>
           <SlotView slot="sidebar.rail.bottom" data={{ versions, active }} />
           <div className="u-connection" data-connection="backend">
@@ -842,15 +927,33 @@ export function App() {
         <button
           data-action="close-sidebar"
           className="u-sidebar-scrim"
-          aria-label="Close navigation"
+          aria-label={t("nav.closeNavigation")}
           onClick={() => setLeftOpen(false)}
         />
       )}
-      <main className="u-workspace">
+      <main className="u-workspace" id="eutopia-main" tabIndex={-1}>
+        {/* An error the shell itself holds — a session list that would not load, a prompt
+            that was refused — is drawn wherever the reader is, not only in the conversation:
+            a management page is a place a reader can be when the call they made failed. */}
+        {error && page !== "conversation" && (
+          <div role="alert" data-error="shell" style={{ color: "var(--color-error)", padding: "var(--space-sm) var(--space-lg)" }}>
+            {error}
+          </div>
+        )}
         {/* the `main` page: the settings page is a contribution (key `settings`); a management
             page is a key; the conversation is the interface's own key and drawn below */}
         <KeyedSlotView slot="main" slotKey={page} data={{ view: page, sessions, active, requests, models: modelList }} />
-        {page === "conversation" && (
+        {page === "conversation" && !active && (
+          /* Closing the last tab leaves an empty surface: no transcript, and a way to open
+             one rather than a blank page (webui.md §Switching between pages). */
+          <div data-page="empty" style={{ padding: "var(--space-lg)", color: "var(--color-text-muted)" }}>
+            <p>{t("conversation.empty")}</p>
+            <button type="button" data-action="new-session-empty" className="u-btn-primary" onClick={() => void startNew()}>
+              {t("nav.newSession")}
+            </button>
+          </div>
+        )}
+        {page === "conversation" && active && (
           <>
             {showsViewBar(viewRingEntries) && (
               <nav className="u-viewbar" data-slot="conversation.view" role="tablist">
@@ -864,7 +967,7 @@ export function App() {
                     className={currentView === v.key ? "u-nav-item u-nav-item-active" : "u-nav-item"}
                     onClick={() => chooseView(v.key)}
                   >
-                    {v.title}
+                    {t(v.title)}
                   </button>
                 ))}
               </nav>
@@ -919,8 +1022,8 @@ export function App() {
               <label
                 className="u-btn-icon"
                 data-action="choose-attachment"
-                title="Attach file"
-                aria-label="Attach file"
+                title={t("composer.attach")}
+                aria-label={t("composer.attach")}
               >
                 <IconPaperclip />
                 <input
@@ -960,7 +1063,7 @@ export function App() {
                 <div data-action="attachment-progress" role="status">
                   {uploadProgress.name}: {uploadProgress.uploaded}/{uploadProgress.total}
                   <IconButton
-                    label="Cancel upload"
+                    label={t("composer.cancelUpload")}
                     icon={<IconX />}
                     onClick={() => uploadController.current?.abort()}
                   />
@@ -975,17 +1078,29 @@ export function App() {
                 >
                   {reference.mediaType ?? "file"} · {reference.bytes ?? 0} bytes
                   <IconButton
-                    label={`Remove ${reference.mediaType ?? "file"}`}
+                    label={t("composer.removeAttachment", { name: reference.mediaType ?? "file" })}
                     icon={<IconX size={14} />}
                     onClick={() => setAttachments((current) => current.filter((item) => item.id !== reference.id))}
                   />
                 </span>
               ))}
               </div>
-              <input
+              {/* A prompt is prose, and prose has lines: Enter sends, Shift+Enter breaks the
+                  line. An <input> would send on Enter and give a reader no way to write a
+                  second line at all — a chat message that cannot hold a paragraph is not a
+                  message box. */}
+              <textarea
+                aria-label={t("composer.sendMessage")}
                 value={draft}
+                rows={1}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder="Send a message"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void send();
+                  }
+                }}
+                placeholder={t("composer.sendMessage")}
                 className="u-composer-input u-composer-entry"
               />
               {/* the right of the composer: the model in force, and the two ways to end an input */}
@@ -994,8 +1109,8 @@ export function App() {
                 <div className="u-composer-model">
                   <select
                     id="model-select"
-                    aria-label="Model"
-                    title="Model"
+                    aria-label={t("composer.model")}
+                    title={t("composer.model")}
                     className="u-field-input u-composer-model-select"
                     value={model}
                     onChange={(e) => {
@@ -1008,7 +1123,7 @@ export function App() {
                       if (active && entry) void selectModel(active, entry.provider ?? "", id);
                     }}
                   >
-                    <option value="">deployment default</option>
+                    <option value="">{t("composer.deploymentDefault")}</option>
                     {modelList.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.label ?? m.id}
@@ -1037,13 +1152,13 @@ export function App() {
                 <div
                   className="u-composer-modes"
                   role="radiogroup"
-                  aria-label="Input mode"
+                  aria-label={t("composer.inputMode")}
                   data-region="composer-modes"
                 >
                   {offeredModes.map((mode) => (
                     <IconButton
                       key={mode}
-                      label={MODE_LABELS[mode].label}
+                      label={t(MODE_LABELS[mode].key)}
                       icon={MODE_LABELS[mode].icon}
                       role="radio"
                       aria-checked={inputMode === mode}
@@ -1055,11 +1170,20 @@ export function App() {
                   ))}
                 </div>
               )}
-              <IconButton type="submit" label="Send" primary icon={<IconSend />} />
+              {/* A send that would do nothing is disabled rather than silently ignored: an
+                  empty or whitespace-only entry with no attachment has nothing to send, and
+                  a control that looks pressable but does nothing is a dead end. */}
+              <IconButton
+                type="submit"
+                label={t("composer.send")}
+                primary
+                disabled={!active || (!draft.trim() && attachments.length === 0) || uploadProgress !== null}
+                icon={<IconSend />}
+              />
               {active && (
                 <IconButton
                   data-action="cancel-turn"
-                  label="Cancel the turn"
+                  label={t("composer.cancelTurn")}
                   icon={<IconPlayerStop />}
                   onClick={() => void cancel(active).catch(e => setError(String(e)))}
                 />
@@ -1082,17 +1206,17 @@ export function App() {
         <aside className="u-rightrail" data-navigation="right">
           {rightTabs.length > 0 && (
             <nav className="u-righttabs" role="tablist">
-              {rightTabs.map((t) => (
+              {rightTabs.map((tab) => (
                 <button
-                  key={t.key}
+                  key={tab.key}
                   role="tab"
                   data-action="choose-right-tab"
-                  data-right-tab={t.key}
-                  aria-selected={chosenRightTab === t.key}
-                  className={chosenRightTab === t.key ? "u-righttab u-righttab-active" : "u-righttab"}
-                  onClick={() => setRightTab(t.key)}
+                  data-right-tab={tab.key}
+                  aria-selected={chosenRightTab === tab.key}
+                  className={chosenRightTab === tab.key ? "u-righttab u-righttab-active" : "u-righttab"}
+                  onClick={() => setRightTab(tab.key)}
                 >
-                  {t.title}
+                  {t(tab.title)}
                 </button>
               ))}
             </nav>
@@ -1102,7 +1226,7 @@ export function App() {
           )}
           {rightTabs.length === 0 && (
             <div style={{ padding: "var(--space-md)", color: "var(--color-text-muted)" }}>
-              No right-rail panel yet.
+              {t("nav.noRightPanel")}
             </div>
           )}
         </aside>
