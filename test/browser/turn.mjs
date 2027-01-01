@@ -365,6 +365,12 @@ async function versionFacts(cdp, url, page) {
   // The WebUI build names itself, on the main surface, on a host that has one.
   const build = await page.evaluate(`document.querySelector('[data-version="webui"]')?.innerText`);
   assert.ok(build && build.trim().length > 0, 'the WebUI build is not named on the main surface');
+  // ui-server.md §The handshake's answer is kept as what this connection reached: the same
+  // answer carries the interface server's own build version, so the surface names it rather
+  // than showing `ui-server unknown` for ever. The fixture puts EUTOPIA_RELEASE in the
+  // adapter's environment the way a packaged tree does.
+  const server = await page.evaluate(`document.querySelector('[data-version="server"]')?.innerText`);
+  assert.match(server ?? '', /0\.6\.0/, `the interface server version is not shown: ${JSON.stringify(server)}`);
   // The interface invents no version: nothing claims the harness said something it did not.
   assert.equal(await page.evaluate(`!!document.querySelector('[data-version="harness"]')?.innerText.includes('unknown')`), false);
   await page.screenshot('version-facts');

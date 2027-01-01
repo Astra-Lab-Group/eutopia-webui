@@ -29,6 +29,25 @@ test("a peer that stated no version leaves the facts absent, not empty", () => {
   assert.equal("harness" in facts, false);
   assert.equal("harnessCommit" in facts, false);
   assert.equal("harnessDirty" in facts, false);
+  assert.equal("server" in facts, false);
+});
+
+// ui-server.md §The handshake's answer is kept as what this connection reached: the same
+// answer carries the interface server's own build version under `server`, because only the
+// harness's came through the handshake.
+test("the interface server's own version is shown when it stated one", () => {
+  const facts = peerVersionFacts({
+    versions: { release: "0.6.4" },
+    server: { release: "0.6.4", commit: "af53050" },
+  });
+  assert.equal(facts.harness, "0.6.4");
+  assert.equal(facts.server, "0.6.4");
+});
+
+test("a server that stated no version leaves the fact absent, not empty", () => {
+  const facts = peerVersionFacts({ versions: { release: "0.6.4" } });
+  assert.equal(facts.harness, "0.6.4");
+  assert.equal("server" in facts, false);
 });
 
 test("a clean build is not marked modified", () => {
