@@ -562,7 +562,10 @@ export function App() {
   // What this connection reached: the harness's own hello, as the server kept it. The surface
   // shows what it stated; a build that supplied no version shows as unknown rather than as an
   // empty value (webui.md §Version and connection facts).
-  const [peerFacts, setPeerFacts] = useState<{ versions?: { release?: string; commit?: string; dirty?: string } }>({});
+  const [peerFacts, setPeerFacts] = useState<{
+    versions?: { release?: string; commit?: string; dirty?: string };
+    server?: { release?: string; commit?: string; dirty?: string };
+  }>({});
   // The approval preset is the deployment's fact, not a session's (protocol.md §Approval), so
   // it is read once the way the handshake's own facts are — the same value in every session,
   // and nothing to re-read when a session changes.
