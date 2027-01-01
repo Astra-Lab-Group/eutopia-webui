@@ -75,8 +75,15 @@ wrapper 和浏览器二进制属于 runner 镜像或测试缓存，不从宿主�
 可运行 `node test/browser/turn.mjs <scenario>`；场景名为 `shared-answer`、`shared-cancel`、
 `slow-attach`、`disconnect`、`recipient-disconnect`、`answer-race`、`network-recovery`、
 `fork-and-rewind`、`attachment-round-trip`、`attachment-cancel`、`model-choice`、`input-modes`、
-`approval-preset`、`rail-collapse`、`language-and-navigation` 和 `responsive-and-validation`。
+`approval-preset`、`projects`、`turn-state`、`rail-collapse`、`language-and-navigation` 和
+`responsive-and-validation`。
 这些都是页面的真实交互，不是由驱动器直接发送 HTTP 业务请求。
+
+`projects` 覆盖完整的归属流程：空项目不画标题；行的菜单只列出部署持有的项目；从自己的行
+移出的会话会被列在该项目下；标题上带着“在项目中新建会话”的控件；在那里开的会话从一开始就
+属于它；移出的会话仍被列在自己的分组里。`turn-state` 覆盖运行中的轮次是什么样：一行就是一行、
+菜单在它旁边；空闲的会话不提供取消；运行中的会话在输入框上方说出来、并把该行标为 `working`；
+轮次结束时那行字也随之消失。
 
 `language-and-navigation` 覆盖读者自己的设置与表面的键盘、命名契约：中文消息原样往返；
 在设置里选的语言与主题会被记下并在刷新后保留；读者离开的会话与视图在刷新后重新打开；
@@ -87,6 +94,11 @@ wrapper 和浏览器二进制属于 runner 镜像或测试缓存，不从宿主�
 
 附件场景通过浏览器选择文件，按协议片大小分片上传，把引用随消息发送，再刷新会话并下载同一份
 字节。`attachment-cancel` 场景在后续分片期间取消上传，并检查暂存内容已清理，不留下不完整上传。
+
+`test/browser/accept-deployment.mjs` 把同一个浏览器指向一个已经在服务读者的部署，而不是测试夹具：
+它把 URL 作为参数，从 `EUTOPIA_USER` / `EUTOPIA_PASSWORD` 读取账户与口令（部署的账户是部署自己的，
+所以这里不写死任何东西），并检查登录、消息往返、读者选择的语言与主题、刷新后恢复的视图，以及在
+该来源上的键盘与命名契约。
 
 ## 技术栈
 

@@ -33,18 +33,23 @@ export function versionFacts(known: Omit<VersionFacts, "webui">): VersionFacts {
 }
 
 /**
- * The harness's own statement about itself, as its `hello` carried it (protocol.md
- * §Handshake). A field the harness did not state stays absent — the surface shows that it did
- * not say, which is a different fact from a version that is empty.
+ * The two statements `/api/peer` carries: the harness's own from its `hello` (protocol.md
+ * §Handshake), and the interface server's own about its build (ui-server.md §The handshake's
+ * answer is kept as what this connection reached). A field either side did not state stays
+ * absent — the surface shows that it did not say, which is a different fact from a version
+ * that is empty.
  */
 export function peerVersionFacts(peer: {
   versions?: { release?: string; commit?: string; dirty?: string };
-}): Pick<VersionFacts, "harness" | "harnessCommit" | "harnessDirty"> {
+  server?: { release?: string; commit?: string; dirty?: string };
+}): Pick<VersionFacts, "harness" | "harnessCommit" | "harnessDirty" | "server"> {
   const versions = peer.versions ?? {};
+  const server = peer.server ?? {};
   return {
     ...(versions.release ? { harness: versions.release } : {}),
     ...(versions.commit ? { harnessCommit: versions.commit } : {}),
     ...(versions.dirty === "true" ? { harnessDirty: true } : {}),
+    ...(server.release ? { server: server.release } : {}),
   };
 }
 

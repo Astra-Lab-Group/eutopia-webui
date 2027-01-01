@@ -374,11 +374,17 @@ export async function seen(session: string, cursor: string | null): Promise<void
   });
 }
 
-/** What the harness stated about itself in its `hello` (protocol.md §Handshake). */
+/**
+ * What `/api/peer` answers with: the harness's own statement from the handshake
+ * (protocol.md §Handshake), and the interface server's own statement about its build under
+ * `server` (ui-server.md §The handshake's answer is kept as what this connection reached).
+ * Either side may have said nothing — a field a build did not supply is absent, not empty.
+ */
 export interface PeerFacts {
   protocol?: string;
   kind?: string;
   versions?: { release?: string; commit?: string; dirty?: string };
+  server?: { release?: string; commit?: string; dirty?: string };
 }
 
 /** What this connection reached, as the server kept it from the handshake. */

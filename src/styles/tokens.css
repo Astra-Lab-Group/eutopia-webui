@@ -175,7 +175,11 @@ pre,
 
 /* A control grows to its own content height, never to the panel it sits in: a sidebar is
    a column of rows. Width still follows its track, so a row fills the rail. */
-.u-sidebar button, .u-sidebar /* webui.md §Settings: the settings surface is navigated, not scrolled. On a wide viewport
+.u-sidebar button, .u-sidebar .u-btn-primary, .u-sidebar .u-btn-secondary,
+.u-sidebar .u-btn-danger, .u-sidebar .u-nav-item, .u-sidebar .u-session-row {
+  flex: 0 0 auto; align-self: stretch; width: 100%; }
+
+/* webui.md §Settings: the settings surface is navigated, not scrolled. On a wide viewport
    the navigation is a column beside the section; on a narrow one it becomes a horizontal
    strip above the content rather than a column beside it, and it scrolls rather than wraps —
    a fold of buttons would push the form below the fold. */
@@ -204,11 +208,14 @@ pre,
     overflow-x: auto;
     scrollbar-width: thin;
   }
-}
 
-.u-btn-primary, .u-sidebar .u-btn-secondary,
-.u-sidebar .u-btn-danger, .u-sidebar .u-nav-item, .u-sidebar .u-session-row {
-  flex: 0 0 auto; align-self: stretch; width: 100%; }
+  /* The navigation is a strip of chips on a narrow viewport: each one takes its own width,
+     not the whole row the rail's full-width rule would give it. */
+  .u-settings-nav button {
+    flex: 0 0 auto;
+    width: auto;
+  }
+}
 
 .u-rail-top { display: flex; flex-direction: column; }
 .u-rail-bottom { display: flex; flex-direction: column; gap: var(--space-xs); margin-top: auto; }
@@ -251,6 +258,9 @@ pre,
 .u-dock:empty, .u-statusbar:empty { display: none; }
 .u-statusbar { display: flex; flex-wrap: wrap; gap: var(--space-md); padding: var(--space-xs) var(--space-md);
   border-top: 1px solid var(--color-border); font-size: var(--font-size-small); color: var(--color-text-muted); }
+/* A slot wraps its contributions in one element, so the gap has to be on that element too:
+   without it the readings run together ("0% context0+0 tokens"). */
+.u-statusbar > [data-slot], .u-dock > [data-slot] { display: flex; flex-wrap: wrap; gap: var(--space-md); }
 /* The composer is three regions on one line: attachments on the left, the entry filling the
    middle, and the ways to end an input on the right (PLAN.md §0.6.0: "the composer itself
    carries attachments on the left and reasoning effort, model choice, the interrupt/steer/queue
@@ -317,6 +327,12 @@ pre,
   font-size: var(--font-size-small); }
 .u-todo-status { display: inline-block; min-width: 5rem; margin-right: var(--space-sm);
   color: var(--color-text-muted); }
+
+/* The turn the harness reported as running (protocol.md §Session list: `running`). The dock
+   is the place a reader looks for what the session is doing, so the line sits there rather
+   than in the transcript: it is not a message, and it leaves with the turn. */
+.u-turn-status { padding: var(--space-sm) var(--space-md); border-top: 1px solid var(--color-border);
+  font-size: var(--font-size-small); color: var(--color-text-muted); }
 
 /* A message's action row is revealed on hover or focus and holds its place either way, so a
    streamed answer does not make the conversation jump when a turn ends. */
@@ -427,6 +443,12 @@ pre,
   font-size: var(--font-size-body); white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; }
 .u-session-row-active { background: var(--color-surface); }
+/* One session is one line: the row takes the width and the menu sits beside it. The menu is
+   an icon button, so it keeps its own square rather than the rail's full-width row rule. */
+.u-session-row-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0; }
+.u-session-row-wrap .u-session-row { flex: 1 1 auto; width: auto; min-width: 0; }
+.u-session-row-wrap .u-btn-icon { flex: 0 0 auto; align-self: center; width: 2rem; margin-right: var(--space-xs); }
+.u-session-row-wrap [data-menu="session-affiliation"] { flex: 1 1 100%; }
 /* The list owns the middle of the rail: it scrolls, the controls around it do not. */
 .u-session-list { list-style: none; padding: 0; margin: var(--space-md) 0 0;
   overflow: auto; flex: 1 1 auto; min-height: 0; }
