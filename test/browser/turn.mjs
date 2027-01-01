@@ -783,6 +783,181 @@ async function approvalPreset(cdp, url, page) {
 }
 
 
+// webui.md §The session list is grouped by the project a session belongs to, and §A project is
+// made before a session can belong to one: the rail carries the one control that makes one,
+// a session opened in a project belongs to it from the start, and a row is moved from the row
+// it is listed in. An empty project draws no heading — an empty group is not information.
+async function projects(cdp, url, page) {
+  await page.wait(`!!document.querySelector('[data-slot="sidebar.projects"]')`);
+  // The raw text: the heading is uppercased by CSS, and innerText reports that uppercasing.
+  const groups = () => page.evaluate(
+    `[...document.querySelectorAll('.u-group-title')].map(n => n.textContent.trim())`);
+  // A row's own menu, scoped to the active row: several rows carry one, and moving the wrong
+  // session is a pass that tests nothing.
+  const menuOf = '[data-slot="sidebar.session"]:has(.u-session-row-active) [data-action="session-menu"]';
+
+  // A project with no session draws no heading: nothing exists to file under it yet.
+  assert.deepEqual(await groups(), ['No project'],
+    `the ungrouped group is the only one drawn: ${JSON.stringify(await groups())}`);
+
+  // Make a project. A controlled input cannot be set by writing `.value`: React keeps its own
+  // copy, so the keystrokes have to travel the way a reader's do.
+  await page.evaluate(`document.querySelector('[data-field="new-project-name"]').focus()`);
+  await page.send('Input.insertText', { text: 'browser-project' });
+  await page.wait(`!!document.querySelector('[data-action="create-project"]:not([disabled])')`);
+  await page.click('[data-action="create-project"]');
+  // An empty project draws no heading: an empty group is not information (webui.md §The
+  // session list is grouped by the project). Nothing is filed under it yet.
+  await page.wait(`!!document.querySelector('[data-action="create-project"][disabled]')`);
+  assert.deepEqual(await groups(), ['No project'],
+    `an empty project draws no heading: ${JSON.stringify(await groups())}`);
+
+  // Move the session the tab opened into the project, from the row it is listed in.
+  await page.click(menuOf);
+  await page.wait(`!!document.querySelector('[data-menu="session-affiliation"]')`);
+  // The menu names the projects the deployment holds and nothing else: a relation to a
+  // project that does not exist is refused (protocol.md §Projects).
+  const offered = await page.evaluate(
+    `[...document.querySelectorAll('[data-menu="session-affiliation"] [data-action="move-to-project"]')]
+      .map(n => n.innerText.trim())`);
+  assert.deepEqual(offered, ['Move to browser-project'],
+    `the menu offers exactly the projects the deployment holds: ${JSON.stringify(offered)}`);
+  await page.click('[data-menu="session-affiliation"] [data-action="move-to-project"]');
+  // Moving is the caller's act: the list is re-read after a move rather than the row being
+  // edited in place (webui.md §A session is moved from the row it is listed in).
+  await page.wait(`(() => {
+    const hit = [...document.querySelectorAll('[data-group]')]
+      .find(g => (g.dataset.group ?? '').startsWith('project:'));
+    return !!hit && !!hit.querySelector('.u-session-row-active');
+  })()`);
+  assert.ok((await groups()).some(g => /browser-project/i.test(g)),
+    `the moved session is drawn under its project: ${JSON.stringify(await groups())}`);
+
+  // Now that something is filed under it, the heading carries the control that opens a
+  // session inside it (webui.md §A project is made before a session can belong to one).
+  assert.equal(await page.evaluate(`!!document.querySelector(
+    '[data-action="new-session-in-project"][data-project]')`), true,
+    'the project heading carries the control that opens a session in it');
+
+  // The row's own menu now says where it belongs, in the reader's language.
+  await page.click(menuOf);
+  await page.wait(`document.querySelector('[data-menu="session-affiliation"]')?.textContent
+    .includes('Belongs to browser-project')`);
+  await page.click(menuOf);
+  await page.wait(`!document.querySelector('[data-menu="session-affiliation"]')`);
+
+  // Opening a session in a project belongs to it from the start (protocol.md §Projects:
+  // `session-new` may carry a project).
+  const before = await page.evaluate(
+    `document.querySelectorAll('[data-slot="sidebar.session"]').length`);
+  await page.click('[data-action="new-session-in-project"]');
+  await page.wait(`document.querySelectorAll('[data-slot="sidebar.session"]').length > ${before}`);
+  await page.wait(`!!document.querySelector('.u-composer-input')`);
+  const filed = await page.evaluate(`(() => {
+    const rows = [...document.querySelectorAll('[data-slot="sidebar.session"]')];
+    const active = rows.find(r => r.querySelector('.u-session-row-active'));
+    return active ? (active.closest('[data-group]')?.dataset.group ?? '') : '';
+  })()`);
+  assert.ok(filed.startsWith('project:'),
+    `a session opened in a project is listed in that project (group: ${filed})`);
+
+  // Moving it back out: none is a real affiliation, so the row is drawn in its own group
+  // rather than dropped (protocol.md §Projects).
+  await page.click(menuOf);
+  await page.wait(`!!document.querySelector('[data-menu="session-affiliation"]')`);
+  await page.click('[data-menu="session-affiliation"] [data-action="move-to-no-project"]');
+  await page.wait(`(() => {
+    const rows = [...document.querySelectorAll('[data-slot="sidebar.session"]')];
+    const active = rows.find(r => r.querySelector('.u-session-row-active'));
+    return !!active && active.closest('[data-group]')?.dataset.group === 'none';
+  })()`);
+  assert.deepEqual(await groups(), ['browser-project', 'No project'],
+    `the row moved out is drawn in its own group: ${JSON.stringify(await groups())}`);
+  await page.screenshot('projects');
+  console.log('PASS projects');
+}
+
+// webui.md §A state dot says something the stream carried, and §The interface infers no state
+// beyond the stream: while a turn runs the surface says so where a reader looks for it — the
+// dock above the composer — and the row's dot says `working`. Neither is invented: the stream
+// began the turn and the session list reports `running` (protocol.md §Session list; §Updates).
+// A row is one line: the session's own menu sits beside it, not under it.
+async function turnState(cdp, url, page) {
+  await page.wait(`!!document.querySelector('.u-session-row-active')`);
+  await page.wait(`!!document.querySelector('.u-composer-input')`);
+
+  // A row is one line: the session button and its menu share a line.
+  const rowLine = await page.evaluate(`(() => {
+    const li = document.querySelector('[data-slot="sidebar.session"]');
+    const menu = li?.querySelector('[data-action="session-menu"]');
+    const row = li?.querySelector('.u-session-row');
+    if (!menu || !row) return null;
+    const a = row.getBoundingClientRect(), b = menu.getBoundingClientRect();
+    return { sameLine: Math.abs(a.y - b.y) < 8, rowRight: Math.round(a.right),
+             menuLeft: Math.round(b.left), menuWidth: Math.round(b.width) };
+  })()`);
+  assert.ok(rowLine, 'the row carries its own menu');
+  assert.equal(rowLine.sameLine, true,
+               `the session's menu is beside it, not under it: ${JSON.stringify(rowLine)}`);
+  assert.ok(rowLine.menuWidth > 0 && rowLine.menuWidth < 64,
+            `the menu keeps its own square rather than filling the row: ${JSON.stringify(rowLine)}`);
+
+  // With no turn running there is nothing to cancel: the control is absent rather than a
+  // dead end (input-modes.md §Whether a turn is running decides what is available).
+  assert.equal(await page.evaluate(`!!document.querySelector('[data-action="cancel-turn"]')`),
+               false, 'with no turn running there is nothing to cancel');
+
+  await page.evaluate(`document.querySelector('.u-composer-input').focus()`);
+  await page.send('Input.insertText', { text: 'write and read' });
+  await page.click('form button[type="submit"]');
+
+  // The surface says the harness is working, where a reader looks for it: above the composer,
+  // as a status (so assistive technology announces it), with the row's dot saying `working`.
+  await page.wait(`!!document.querySelector('[data-action="turn-status"][role="status"]')`);
+  const during = await page.evaluate(`(() => ({
+    status: document.querySelector('[data-action="turn-status"]')?.innerText,
+    dot: document.querySelector('.u-session-row-active .u-dot')?.dataset.dot,
+    busy: document.querySelector('.u-workspace')?.getAttribute('aria-busy'),
+    cancel: !!document.querySelector('[data-action="cancel-turn"]'),
+    modes: !!document.querySelector('[data-region="composer-modes"]'),
+  }))()`);
+  assert.ok(during.status && during.status.trim().length > 0,
+            `the surface says the harness is working: ${JSON.stringify(during)}`);
+  // The dot never says less than the harness reported: a pending request is the interface's
+  // own reading of an unanswered one and outranks `working` (protocol.md §Session list: it
+  // is not a protocol state; webui.md §A state dot).
+  assert.ok(['working', 'needs-input'].includes(during.dot),
+            `the row's dot says the harness's state: ${JSON.stringify(during)}`);
+  assert.equal(during.cancel, true, `a turn in flight offers cancel: ${JSON.stringify(during)}`);
+  await page.screenshot('turn-running');
+
+  // The fixture blocks the turn on approvals, so the turn is still running while they wait:
+  // answer them, and only then does the turn end. A status that stays behind after the turn
+  // is over is a stale claim.
+  for (let i = 0; i < 6; i += 1) {
+    if (!(await page.evaluate(`!!document.querySelector('[data-action="turn-status"]')`))) break;
+    const pending = await page.evaluate(
+      `document.querySelectorAll('[data-request-kind="approval"]').length`);
+    if (pending === 0) {
+      await new Promise(r => setTimeout(r, 500));
+      continue;
+    }
+    await page.click('[data-request-kind="approval"] .u-approval-accept');
+    await new Promise(r => setTimeout(r, 800));
+  }
+  await page.wait(`!document.querySelector('[data-action="turn-status"]')`);
+  await page.wait(`!!document.querySelector('[data-kind="done"], [data-kind="result"]')`);
+  const after = await page.evaluate(`(() => ({
+    dot: document.querySelector('.u-session-row-active .u-dot')?.dataset.dot,
+    cancel: !!document.querySelector('[data-action="cancel-turn"]'),
+    modes: !!document.querySelector('[data-region="composer-modes"]'),
+  }))()`);
+  assert.equal(after.cancel, false, `no turn, no cancel: ${JSON.stringify(after)}`);
+  assert.equal(after.modes, false, `no turn, no modes: ${JSON.stringify(after)}`);
+  await page.screenshot('turn-done');
+  console.log('PASS turn-state');
+}
+
 // ui-ux-tester: the surface under the conditions a happy path never visits — a narrow
 // viewport, 200% zoom, an empty or oversized entry, and an entry of only whitespace.
 async function responsiveAndValidation(cdp, url, page) {
@@ -1143,6 +1318,8 @@ try {
     else if (scenario === 'model-choice') await modelChoice(cdp, url, page);
     else if (scenario === 'input-modes') await inputModes(cdp, url, page);
     else if (scenario === 'approval-preset') await approvalPreset(cdp, url, page);
+    else if (scenario === 'projects') await projects(cdp, url, page);
+    else if (scenario === 'turn-state') await turnState(cdp, url, page);
     else if (scenario === 'rail-collapse') await railCollapse(cdp, url, page);
     else if (scenario === 'language-and-navigation') await languageAndNavigation(cdp, url, page);
     else if (scenario === 'responsive-and-validation') await responsiveAndValidation(cdp, url, page);
