@@ -58,6 +58,8 @@ browser-check: browser-prereq
 	node test/browser/turn.mjs model-choice
 	node test/browser/turn.mjs input-modes
 	node test/browser/turn.mjs approval-preset
+	node test/browser/turn.mjs projects
+	node test/browser/turn.mjs turn-state
 	node test/browser/turn.mjs rail-collapse
 	node test/browser/turn.mjs language-and-navigation
 	node test/browser/turn.mjs responsive-and-validation

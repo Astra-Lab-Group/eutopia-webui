@@ -65,6 +65,7 @@ const STRINGS: Record<Language, Record<string, string>> = {
     "nav.newSessionIn": "New session in {project}",
     "nav.moveToProject": "Move to project",
     "nav.moveSession": "Move session",
+    "nav.belongsTo": "Belongs to {project}",
 
     "page.components": "Components",
     "page.mcp": "MCP",
@@ -105,6 +106,7 @@ const STRINGS: Record<Language, Record<string, string>> = {
     "message.skip": "Skip",
     "conversation.loadEarlier": "Load earlier",
     "conversation.empty": "No session is open. Start one from the rail.",
+    "conversation.working": "The harness is working…",
 
     "settings.title": "Settings",
     "settings.save": "Save",
@@ -190,6 +192,7 @@ const STRINGS: Record<Language, Record<string, string>> = {
     "nav.newSessionIn": "在 {project} 中新建会话",
     "nav.moveToProject": "移到项目",
     "nav.moveSession": "移动会话",
+    "nav.belongsTo": "属于 {project}",
 
     "page.components": "组件",
     "page.mcp": "MCP",
@@ -230,6 +233,7 @@ const STRINGS: Record<Language, Record<string, string>> = {
     "message.skip": "跳过",
     "conversation.loadEarlier": "加载更早的消息",
     "conversation.empty": "尚未打开会话，请从左侧栏新建。",
+    "conversation.working": "正在处理…",
 
     "settings.title": "设置",
     "settings.save": "保存",

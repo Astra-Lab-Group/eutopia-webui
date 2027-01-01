@@ -315,6 +315,11 @@ reading the deployment answered, and nothing that was not answered. Both are slo
 **an empty slot occupies no space**: with no contributions the dock and the status bar are not
 drawn at all.
 
+**A turn the harness reports as running is said above the input, and only while it runs.** The
+line is a reading of the harness's own reports — the stream's updates and the session list's
+`running` — never of a state the interface inferred; it leaves the moment the turn does, and a
+turn nobody reports as running draws no line at all.
+
 **A figure the deployment did not answer is not drawn.** The context reading is the
 `session-pressure` answer ([protocol](https://github.com/Astra-Lab-Group/eutopia/blob/master/docs/reference/protocol.md)
 §Context pressure), shown as the fraction of the window it states; a deployment that answers
@@ -343,6 +348,8 @@ already names (`input-modes`); the interface passes the reader's choice out and 
 mode of its own. The three are offered only while a turn runs: with no turn running the group
 is absent and Send is the ordinary send, because every mode presupposes a turn to steer,
 interrupt or follow (`input-modes` §Whether a turn is running decides what is available).
+Cancel belongs to the same rule: with no turn in flight there is nothing to stop, so the
+control is absent rather than offered and inert.
 
 **The right rail is an edge panel, and it yields first.** Content, files, terminal and
 subagents are its tabs, each a key of `sidebar.right.tab`. When space runs short the right rail

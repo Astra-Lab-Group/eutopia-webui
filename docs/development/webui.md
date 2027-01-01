@@ -85,9 +85,18 @@ and rewinds the second user message through the editable replacement control.
 Run one scenario while debugging with `node test/browser/turn.mjs <scenario>`; the scenario names
 are `shared-answer`, `shared-cancel`, `slow-attach`, `disconnect`, `recipient-disconnect`,
 `answer-race`, `network-recovery`, `fork-and-rewind`, `attachment-round-trip`,
-`attachment-cancel`, `model-choice`, `input-modes`, `approval-preset`, `rail-collapse`,
-`language-and-navigation` and `responsive-and-validation`. These are real page interactions,
+`attachment-cancel`, `model-choice`, `input-modes`, `approval-preset`, `projects`,
+`turn-state`, `rail-collapse`, `language-and-navigation` and `responsive-and-validation`.
+These are real page interactions,
 not direct HTTP calls from the driver.
+
+`projects` covers the whole affiliation flow: an empty project draws no heading, the row's
+menu offers exactly the projects the deployment holds, a session moved from its own row is
+listed under that project, the heading carries the control that opens a session inside it, a
+session opened there belongs to it from the start, and a session moved out is still drawn in
+its own group. `turn-state` covers what a running turn looks like: a row is one line with its
+menu beside it, an idle session offers no cancel, a running one says so above the composer and
+marks the row `working`, and the line leaves when the turn does.
 
 `language-and-navigation` covers the reader's own settings and the surface's keyboard and
 labelling contract: a message in Chinese round-trips unchanged, the language and theme picked
@@ -101,8 +110,17 @@ page (the conversation comes forward).
 
 The attachment scenario selects a file through the browser, uploads it in protocol-sized chunks,
 sends its reference with the message, reloads the session and downloads the same bytes. The
+The attachment scenario selects a file through the browser, uploads it in protocol-sized chunks,
+sends its reference with the message, reloads the session and downloads the same bytes. The
 companion `attachment-cancel` scenario aborts during a later chunk and checks that staging is
 removed rather than leaving an incomplete upload behind.
+
+`test/browser/accept-deployment.mjs` runs the same browser against a deployment that is already
+serving readers, instead of the fixture harness: it takes the URL as its argument, reads the
+account and its password from `EUTOPIA_USER` / `EUTOPIA_PASSWORD` (a deployment's account is its
+own, so nothing is written down here), and checks sign-in, a message round-trip, the language and
+theme the reader picks, the view a reload restores, and the keyboard and naming contract on that
+origin.
 
 ## The stack
 

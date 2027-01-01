@@ -209,6 +209,11 @@ export function App() {
   // (input-modes.md §Whether a turn is running decides what is available; webui.md §The
   // interface infers no state beyond the stream).
   const [runningTurn, setRunningTurn] = useState<string | null>(null);
+  // How many turns have reported `done` on this connection. `session-prompt` answers when
+  // the turn it started is over, so a turn set after that reply can be one the stream has
+  // already ended — the counter is what tells the two apart rather than the order they
+  // happened to arrive in.
+  const turnsDone = useRef(0);
 
   const select = useCallback(async (id: string, options?: { keepPage?: boolean }) => {
     subscription.current?.();
@@ -233,6 +238,7 @@ export function App() {
           setRequests([]);
           // The turn is over: the session list is refreshed so the state dot and the input
           // modes both stop claiming a turn nobody is running any more.
+          turnsDone.current += 1;
           setRunningTurn(null);
           listSessions().then(setSessions).catch(() => {});
         } else {
@@ -442,10 +448,19 @@ export function App() {
     // only while a turn runs. With no turn running the mode is absent, and a prompt with no
     // mode is the ordinary send rather than a claim about a turn nobody reported.
     const mode = modeFor(turnRunning, inputMode);
+    const before = turnsDone.current;
     setDraft("");
     try {
       await prompt(active, text, mode, sentAttachments);
       setAttachments((current) => current.filter((item) => !sentAttachments.some((sent) => sent.id === item.id)));
+      // The prompt's reply is not the turn's end: the harness accepted it and a turn is now
+      // running. The list is re-read so the row's state dot says so, and the surface marks
+      // this session as running itself until the stream reports `done` — the stream is the
+      // other report, and the two never disagree (protocol.md §Session list; §Updates).
+      listSessions().then(setSessions).catch(() => {});
+      // A turn that already reported `done` before this reply was answered is not running:
+      // the reply arrives after the turn it started, so the counter is what says so.
+      if (turnsDone.current === before) setRunningTurn(active);
     } catch (e: unknown) {
       setError(String(e));
     }
@@ -547,7 +562,10 @@ export function App() {
   // What this connection reached: the harness's own hello, as the server kept it. The surface
   // shows what it stated; a build that supplied no version shows as unknown rather than as an
   // empty value (webui.md §Version and connection facts).
-  const [peerFacts, setPeerFacts] = useState<{ versions?: { release?: string; commit?: string; dirty?: string } }>({});
+  const [peerFacts, setPeerFacts] = useState<{
+    versions?: { release?: string; commit?: string; dirty?: string };
+    server?: { release?: string; commit?: string; dirty?: string };
+  }>({});
   // The approval preset is the deployment's fact, not a session's (protocol.md §Approval), so
   // it is read once the way the handshake's own facts are — the same value in every session,
   // and nothing to re-read when a session changes.
@@ -807,7 +825,7 @@ export function App() {
               </div>
               <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
                 {group.sessions.map((s) => (
-                  <li key={s.id} data-slot="sidebar.session">
+                  <li key={s.id} data-slot="sidebar.session" className="u-session-row-wrap">
                     <button
                       data-session={s.id}
                       onClick={() => void select(s.id)}
@@ -815,28 +833,30 @@ export function App() {
                     >
                       <span
                         className="u-dot"
-                        data-dot={dotState(sessionState(s.state), pendingRequest && s.id === active)}
+                        data-dot={dotState(
+                          runningTurn === s.id ? "running" : sessionState(s.state),
+                          pendingRequest && s.id === active,
+                        )}
                       />
                       {sessionLabel(s.title, s.id)}
                     </button>
                     {/* the row's own menu: a session is moved from the row it is listed in
-                        (protocol.md §Projects: moving is the caller's act) */}
-                    <button
+                        (protocol.md §Projects: moving is the caller's act). It sits beside the
+                        row rather than under it: a row is one line. */}
+                    <IconButton
                       data-action="session-menu"
                       data-session={s.id}
                       aria-haspopup="menu"
                       aria-expanded={moveMenuFor === s.id}
-                      aria-label={t("nav.sessionMenu")}
-                      className="u-btn-secondary"
+                      label={t("nav.sessionMenu")}
+                      icon={<span aria-hidden="true">⋯</span>}
                       onClick={() => setMoveMenuFor(moveMenuFor === s.id ? null : s.id)}
-                    >
-                      ⋯
-                    </button>
+                    />
                     <SlotView slot="sidebar.session" data={s} />
                     {moveMenuFor === s.id && (
-                      <div data-menu="session-affiliation" role="menu" style={{ display: "grid", gap: "2px", padding: "var(--space-xs) 0" }}>
+                      <div data-menu="session-affiliation" role="menu" style={{ display: "grid", gap: "2px", padding: "var(--space-xs) 0", gridColumn: "1 / -1" }}>
                         <span style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-small)" }}>
-                          belongs to {affiliationOf((s as { project?: unknown }).project)?.name ?? "no project"}
+                          {t("nav.belongsTo", { project: affiliationOf((s as { project?: unknown }).project)?.name ?? t("nav.noProject") })}
                         </span>
                         {projects.map((p) => (
                           <button
@@ -993,6 +1013,17 @@ export function App() {
             {/* above the composer: the session's active work. The todo list is the newest
                 snapshot the stream carried (protocol.md §Updates) */}
             <div className="u-dock">
+              {/* What the harness said, not a state the surface made up: the stream began a
+                  turn when it carried an update that was not `done`, and the session list
+                  says `running` (protocol.md §Session list; §Updates). Both are the harness's
+                  own reports, so the line is a reading of them — an activity indicator the
+                  interface invented would be a claim nobody made (webui.md §The interface
+                  infers no state beyond the stream). */}
+              {turnRunning && (
+                <div data-action="turn-status" role="status" className="u-turn-status">
+                  {t("conversation.working")}
+                </div>
+              )}
               <TodoDock items={latestTodo(shownItems)?.items ?? []} />
               <SlotView slot="conversation.dock" data={sessionContext} />
             </div>
@@ -1180,7 +1211,10 @@ export function App() {
                 disabled={!active || (!draft.trim() && attachments.length === 0) || uploadProgress !== null}
                 icon={<IconSend />}
               />
-              {active && (
+              {/* Cancel belongs to a turn in flight: with none, there is nothing to stop and
+                  the control would be a dead end. A pending request is a turn too — the
+                  harness is blocked on the reader's answer — so it counts as running. */}
+              {(turnRunning || pendingRequest) && (
                 <IconButton
                   data-action="cancel-turn"
                   label={t("composer.cancelTurn")}
