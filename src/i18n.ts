@@ -106,6 +106,7 @@ const STRINGS: Record<Language, Record<string, string>> = {
     "message.skip": "Skip",
     "conversation.loadEarlier": "Load earlier",
     "conversation.empty": "No session is open. Start one from the rail.",
+    "conversation.working": "The harness is working…",
 
     "settings.title": "Settings",
     "settings.save": "Save",
@@ -232,6 +233,7 @@ const STRINGS: Record<Language, Record<string, string>> = {
     "message.skip": "跳过",
     "conversation.loadEarlier": "加载更早的消息",
     "conversation.empty": "尚未打开会话，请从左侧栏新建。",
+    "conversation.working": "正在处理…",
 
     "settings.title": "设置",
     "settings.save": "保存",
