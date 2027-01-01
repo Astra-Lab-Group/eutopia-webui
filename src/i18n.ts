@@ -65,6 +65,7 @@ const STRINGS: Record<Language, Record<string, string>> = {
     "nav.newSessionIn": "New session in {project}",
     "nav.moveToProject": "Move to project",
     "nav.moveSession": "Move session",
+    "nav.belongsTo": "Belongs to {project}",
 
     "page.components": "Components",
     "page.mcp": "MCP",
@@ -190,6 +191,7 @@ const STRINGS: Record<Language, Record<string, string>> = {
     "nav.newSessionIn": "在 {project} 中新建会话",
     "nav.moveToProject": "移到项目",
     "nav.moveSession": "移动会话",
+    "nav.belongsTo": "属于 {project}",
 
     "page.components": "组件",
     "page.mcp": "MCP",

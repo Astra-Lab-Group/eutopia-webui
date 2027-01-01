@@ -807,7 +807,7 @@ export function App() {
               </div>
               <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
                 {group.sessions.map((s) => (
-                  <li key={s.id} data-slot="sidebar.session">
+                  <li key={s.id} data-slot="sidebar.session" className="u-session-row-wrap">
                     <button
                       data-session={s.id}
                       onClick={() => void select(s.id)}
@@ -820,23 +820,22 @@ export function App() {
                       {sessionLabel(s.title, s.id)}
                     </button>
                     {/* the row's own menu: a session is moved from the row it is listed in
-                        (protocol.md §Projects: moving is the caller's act) */}
-                    <button
+                        (protocol.md §Projects: moving is the caller's act). It sits beside the
+                        row rather than under it: a row is one line. */}
+                    <IconButton
                       data-action="session-menu"
                       data-session={s.id}
                       aria-haspopup="menu"
                       aria-expanded={moveMenuFor === s.id}
-                      aria-label={t("nav.sessionMenu")}
-                      className="u-btn-secondary"
+                      label={t("nav.sessionMenu")}
+                      icon={<span aria-hidden="true">⋯</span>}
                       onClick={() => setMoveMenuFor(moveMenuFor === s.id ? null : s.id)}
-                    >
-                      ⋯
-                    </button>
+                    />
                     <SlotView slot="sidebar.session" data={s} />
                     {moveMenuFor === s.id && (
-                      <div data-menu="session-affiliation" role="menu" style={{ display: "grid", gap: "2px", padding: "var(--space-xs) 0" }}>
+                      <div data-menu="session-affiliation" role="menu" style={{ display: "grid", gap: "2px", padding: "var(--space-xs) 0", gridColumn: "1 / -1" }}>
                         <span style={{ color: "var(--color-text-muted)", fontSize: "var(--font-size-small)" }}>
-                          belongs to {affiliationOf((s as { project?: unknown }).project)?.name ?? "no project"}
+                          {t("nav.belongsTo", { project: affiliationOf((s as { project?: unknown }).project)?.name ?? t("nav.noProject") })}
                         </span>
                         {projects.map((p) => (
                           <button
