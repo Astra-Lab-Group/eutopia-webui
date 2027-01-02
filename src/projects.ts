@@ -111,7 +111,11 @@ export function groupByProject(
       ungrouped.sessions.push(s);
     }
   }
-  const groups = [...byKey.values()].filter((g) => g.sessions.length > 0);
+  // A project the deployment holds is drawn whether or not a session belongs to it yet: the
+  // roster is the deployment's statement about what exists (protocol.md §Projects), and a
+  // project created a moment ago has to be visible before anything can be put in it. The
+  // ungrouped group stays last, and only appears when something is in it.
+  const groups = [...byKey.values()];
   if (ungrouped.sessions.length > 0) groups.push(ungrouped);
   return groups;
 }
