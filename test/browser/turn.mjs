@@ -802,7 +802,7 @@ async function projects(cdp, url, page) {
   // session is a pass that tests nothing.
   const menuOf = '[data-slot="sidebar.session"]:has(.u-session-row-active) [data-action="session-menu"]';
 
-  // A project with no session draws no heading: nothing exists to file under it yet.
+  // With no project in the roster yet, the ungrouped group is the only one drawn.
   assert.deepEqual(await groups(), ['No project'],
     `the ungrouped group is the only one drawn: ${JSON.stringify(await groups())}`);
 
@@ -812,11 +812,16 @@ async function projects(cdp, url, page) {
   await page.send('Input.insertText', { text: 'browser-project' });
   await page.wait(`!!document.querySelector('[data-action="create-project"]:not([disabled])')`);
   await page.click('[data-action="create-project"]');
-  // An empty project draws no heading: an empty group is not information (webui.md §The
-  // session list is grouped by the project). Nothing is filed under it yet.
+  // An empty project draws its heading at once, so it is visible before anything is
+  // filed under it (webui.md §The session list is grouped by the project the reader holds).
   await page.wait(`!!document.querySelector('[data-action="create-project"][disabled]')`);
-  assert.deepEqual(await groups(), ['No project'],
-    `an empty project draws no heading: ${JSON.stringify(await groups())}`);
+  await page.wait(`[...document.querySelectorAll('.u-group-title')]
+    .map(n => n.textContent.trim()).join('|') === 'browser-project|No project'`);
+  assert.deepEqual(await groups(), ['browser-project', 'No project'],
+    `an empty project draws its heading: ${JSON.stringify(await groups())}`);
+  assert.equal(await page.evaluate(
+    `!!document.querySelector('[data-action="new-session-in-project"][data-project]')`), true,
+    'an empty project heading carries the control that opens a session in it');
 
   // Move the session the tab opened into the project, from the row it is listed in.
   await page.click(menuOf);

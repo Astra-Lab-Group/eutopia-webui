@@ -67,12 +67,14 @@ test("the roster's order is the order groups are drawn in, and the ungrouped gro
       { id: "p2", name: "Beta" },
     ],
   );
-  assert.deepEqual(groups.map((g) => g.key), ["project:p2", "none"]);
+  assert.deepEqual(groups.map((g) => g.key), ["project:p1", "project:p2", "none"]);
 });
 
-test("a project with no session is not drawn, so an empty heading never appears", () => {
+test("a project with no session is drawn, so a new project is visible before anything is in it", () => {
+  // The roster is the deployment's list of what exists: a project created a moment ago has
+  // no sessions yet, and the surface that creates sessions in it has to be able to see it.
   const groups = groupByProject([{ id: "s1" }], [{ id: "p1", name: "Alpha" }]);
-  assert.deepEqual(groups.map((g) => g.key), ["none"]);
+  assert.deepEqual(groups.map((g) => [g.key, g.sessions.length]), [["project:p1", 0], ["none", 1]]);
 });
 
 test("a row naming a project the roster does not hold is drawn under the name the row stated", () => {
@@ -82,5 +84,5 @@ test("a row naming a project the roster does not hold is drawn under the name th
     [{ id: "s1", project: { id: "p9", name: "Ghost" } }],
     [{ id: "p1", name: "Alpha" }],
   );
-  assert.deepEqual(groups.map((g) => [g.key, g.title]), [["project:p9", "Ghost"]]);
+  assert.deepEqual(groups.map((g) => [g.key, g.title]), [["project:p1", "Alpha"], ["project:p9", "Ghost"]]);
 });
