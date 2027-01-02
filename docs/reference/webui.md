@@ -270,11 +270,14 @@ icon column rather than disappearing.
 to none is still listed.** None is a real affiliation
 ([protocol](https://github.com/Astra-Lab-Group/eutopia/blob/master/docs/reference/protocol.md)
 §Projects), not a missing value to guess about, so it is drawn as its own group rather than
-dropped or filed under a project. A project with no session draws no heading: an empty group
-is not information.
+dropped or filed under a project. A project the deployment holds draws its heading whether
+or not a session belongs to it yet: the roster is what exists, and a project just made has to
+be visible before anything can be filed under it.
 
 **A session is moved from the row it is listed in.** The row's menu names the projects the
-deployment holds and lets a reader move the session to one of them, or to none. Moving is the
+deployment holds and lets a reader move the session to one of them, or to none. The same menu
+archives it: `session-close` releases the session and its record stays on disk, so the row
+leaves the default list and is reachable again under *Show archived*. Moving is the
 caller's act — the session's record does not change, because the affiliation is not in the
 record — so the list is re-read after a move rather than the row being edited in place.
 

@@ -483,6 +483,28 @@ export function App() {
     }
   }, [active]);
 
+  // Archive a session: it leaves the default list and is reachable under "Show archived"
+  // (protocol.md §Session: Close releases the session; the record stays on disk). The same
+  // act as closing the tab, without needing that tab to be open first.
+  const archiveSession = useCallback(async (session: string) => {
+    try {
+      await closeSession(session);
+      setMoveMenuFor(null);
+      if (session === active) {
+        subscription.current?.();
+        subscription.current = null;
+        setActive(null);
+        setLoadedFor(null);
+        rememberSession(null);
+        setPaged({ conversation: [], cursor: null, hasMore: false });
+        setRequests([]);
+      }
+      listSessions().then(setSessions).catch(() => {});
+    } catch (e: unknown) {
+      setError(String(e));
+    }
+  }, [active]);
+
   const [narrowViewport, setNarrowViewport] = useState(() => window.matchMedia("(max-width: 767px)").matches);
   const [rightOpen, setRightOpen] = useState(false);
   // The right rail's tabs (webui.md §The right rail): each key of `sidebar.right.tab` is a
@@ -879,6 +901,18 @@ export function App() {
                           onClick={() => void moveTo(s.id, null)}
                         >
                           {t("nav.moveToNoProject")}
+                        </button>
+                        {/* protocol.md §Session: Close releases the session and its record stays
+                            on disk — the archived list still holds it (webui.md §Acting on a
+                            message: the old session is archived, not deleted). */}
+                        <button
+                          role="menuitem"
+                          data-action="archive-session"
+                          data-session={s.id}
+                          className="u-nav-item"
+                          onClick={() => void archiveSession(s.id)}
+                        >
+                          {t("nav.archiveSession")}
                         </button>
                       </div>
                     )}
