@@ -884,6 +884,21 @@ async function projects(cdp, url, page) {
   })()`);
   assert.deepEqual(await groups(), ['browser-project', 'No project'],
     `the row moved out is drawn in its own group: ${JSON.stringify(await groups())}`);
+
+  // Archiving a session (protocol.md §Session: Close releases the session; the record stays
+  // on disk): the row leaves the default list and is reachable under "Show archived".
+  const liveBefore = await page.evaluate(
+    `document.querySelectorAll('[data-slot="sidebar.session"]').length`);
+  await page.click(menuOf);
+  await page.wait(`!!document.querySelector('[data-menu="session-affiliation"] [data-action="archive-session"]')`);
+  await page.click('[data-menu="session-affiliation"] [data-action="archive-session"]');
+  await page.wait(`document.querySelectorAll('[data-slot="sidebar.session"]').length === ${liveBefore - 1}`);
+  await page.click('[data-action="toggle-archived"]');
+  await page.wait(`!!document.querySelector('[data-group="archived"] [data-archived="true"]')`);
+  assert.equal(await page.evaluate(
+    `document.querySelectorAll('[data-group="archived"] [data-archived="true"]').length`), 1,
+    'the archived session is reachable under Show archived');
+
   await page.screenshot('projects');
   console.log('PASS projects');
 }

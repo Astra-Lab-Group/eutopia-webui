@@ -275,7 +275,9 @@ or not a session belongs to it yet: the roster is what exists, and a project jus
 be visible before anything can be filed under it.
 
 **A session is moved from the row it is listed in.** The row's menu names the projects the
-deployment holds and lets a reader move the session to one of them, or to none. Moving is the
+deployment holds and lets a reader move the session to one of them, or to none. The same menu
+archives it: `session-close` releases the session and its record stays on disk, so the row
+leaves the default list and is reachable again under *Show archived*. Moving is the
 caller's act — the session's record does not change, because the affiliation is not in the
 record — so the list is re-read after a move rather than the row being edited in place.
 
